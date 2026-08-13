@@ -5,9 +5,9 @@ import { format, parseISO, isValid } from 'date-fns';
 import 'react-day-picker/style.css';
 
 const inputBase =
-  'w-full rounded-lg border border-surface-200 bg-surface-50 px-3 py-2 text-surface-900 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent dark:border-surface-800 dark:bg-surface-800 dark:text-white';
+  'h-10 w-full rounded-lg border border-surface-200 bg-surface-50 px-3 text-surface-900 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent dark:border-surface-800 dark:bg-surface-800 dark:text-white';
 const inputFocusGreen =
-  'w-full rounded-lg border border-surface-200 bg-surface-50 px-3 py-2 text-surface-900 focus:border-green-600 focus:outline-none focus:ring-1 focus:ring-green-600 dark:border-surface-800 dark:bg-surface-800 dark:text-white';
+  'h-10 w-full rounded-lg border border-surface-200 bg-surface-50 px-3 text-surface-900 focus:border-green-600 focus:outline-none focus:ring-1 focus:ring-green-600 dark:border-surface-800 dark:bg-surface-800 dark:text-white';
 
 interface DatePickerInputProps {
   value: string; // YYYY-MM-DD
@@ -18,6 +18,9 @@ interface DatePickerInputProps {
   id?: string;
   /** Open calendar above input (useful in modals near bottom of screen) */
   placement?: 'bottom' | 'top';
+  /** Restrict selectable dates (inclusive) */
+  minDate?: string;
+  maxDate?: string;
 }
 
 function toDate(str: string): Date | undefined {
@@ -41,6 +44,8 @@ export function DatePickerInput({
   accentGreen = false,
   id,
   placement = 'bottom',
+  minDate,
+  maxDate,
 }: DatePickerInputProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -59,6 +64,12 @@ export function DatePickerInput({
   }, [open]);
 
   const displayValue = value ? format(parseISO(value), 'MM/dd/yyyy') : '';
+
+  const disabledMatchers = [];
+  const min = minDate ? toDate(minDate) : undefined;
+  const max = maxDate ? toDate(maxDate) : undefined;
+  if (min) disabledMatchers.push({ before: min });
+  if (max) disabledMatchers.push({ after: max });
 
   return (
     <div ref={containerRef} className="relative">
@@ -95,7 +106,8 @@ export function DatePickerInput({
                   setOpen(false);
                 }
               }}
-              defaultMonth={selectedDate ?? today}
+              defaultMonth={selectedDate ?? toDate(minDate ?? '') ?? today}
+              disabled={disabledMatchers.length > 0 ? disabledMatchers : undefined}
               showOutsideDays
               classNames={{
                 root: 'p-0',

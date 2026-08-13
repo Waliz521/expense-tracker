@@ -9,6 +9,7 @@ export const EXPENSE_CATEGORIES = [
   { id: 'groceries', label: 'Groceries', icon: 'ShoppingCart', group: 'Living' },
   { id: 'food_dining', label: 'Food & Dining', icon: 'UtensilsCrossed', group: 'Living' },
   { id: 'drinks', label: 'Drinks', icon: 'Wine', group: 'Living' },
+  { id: 'snacks', label: 'Snacks', icon: 'Cookie', group: 'Living' },
   // Transport
   { id: 'transport', label: 'Transportation', icon: 'Car', group: 'Transport' },
   { id: 'repairs_maintenance', label: 'Repairs & Maintenance', icon: 'Wrench', group: 'Transport' },
@@ -28,6 +29,7 @@ export const EXPENSE_CATEGORIES = [
   { id: 'travel', label: 'Travel', icon: 'Plane', group: 'Other' },
   { id: 'tax', label: 'Tax', icon: 'Receipt', group: 'Other' },
   { id: 'debt', label: 'Debt repayment', icon: 'Banknote', group: 'Other' },
+  { id: 'loans_given', label: 'Loans given', icon: 'HandCoins', group: 'Other' },
   { id: 'donations', label: 'Donations', icon: 'HeartHandshake', group: 'Other' },
   { id: 'gifts_donations', label: 'Gifts', icon: 'Gift', group: 'Other' },
   { id: 'investments', label: 'Investments', icon: 'TrendingUp', group: 'Other' },

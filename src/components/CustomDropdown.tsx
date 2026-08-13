@@ -48,7 +48,7 @@ export function CustomDropdown<T extends string | number>({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`flex w-full items-center justify-between gap-2 rounded-lg border border-surface-200 bg-white px-3 py-2 text-sm font-medium text-surface-700 transition hover:bg-surface-50 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent dark:border-surface-800 dark:bg-surface-900 dark:text-surface-300 dark:hover:bg-surface-800 ${
+        className={`flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-surface-200 bg-white px-3 text-sm font-medium text-surface-700 transition hover:bg-surface-50 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent dark:border-surface-800 dark:bg-surface-900 dark:text-surface-300 dark:hover:bg-surface-800 ${
           isOpen ? 'border-accent ring-1 ring-accent' : ''
         }`}
       >

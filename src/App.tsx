@@ -10,7 +10,7 @@ import { Layout } from './components/Layout';
 import { AddExpense } from './components/AddExpense';
 import { AddIncome } from './components/AddIncome';
 import { ExpenseList } from './components/ExpenseList';
-import { IncomeList } from './components/IncomeList';
+import { IncomeList, type IncomeSortBy } from './components/IncomeList';
 import { DashboardSummary, CategoryBreakdownTable } from './components/DashboardSummary';
 import { DashboardCharts } from './components/DashboardCharts';
 import { AuthScreen } from './components/AuthScreen';
@@ -22,7 +22,8 @@ import { isWealthCategory, getCategoryById } from './lib/categories';
 import { computeMonthNet } from './lib/savings';
 import { useSavingsPool } from './hooks/useYearSavings';
 import { getCarriedOverSourceLabel, isCarriedOverIncome } from './lib/carryOver';
-import { FileText, RefreshCw } from 'lucide-react';
+import { isDateScopeDay } from './lib/dateFilters';
+import { FileText, RefreshCw, CheckCircle2, Info } from 'lucide-react';
 import { format } from 'date-fns';
 
 function formatCurrency(amount: number): string {
@@ -52,6 +53,11 @@ export default function App() {
   } = usePreviousMonthNet(year, month);
 
   const [carryBusy, setCarryBusy] = useState(false);
+  const [recalcBusy, setRecalcBusy] = useState(false);
+  const [recalcFeedback, setRecalcFeedback] = useState<{ type: 'unchanged' | 'updated' | 'removed'; message: string } | null>(null);
+
+  const [incomeSortBy, setIncomeSortBy] = useState<IncomeSortBy>('date');
+  const [incomeSortOrder, setIncomeSortOrder] = useState<'asc' | 'desc'>('desc');
 
   const carriedOverAmount = useMemo(
     () => income.filter((i) => isCarriedOverIncome(i.source)).reduce((s, i) => s + i.amount, 0),
@@ -96,6 +102,8 @@ export default function App() {
     const todayStr = format(new Date(), 'yyyy-MM-dd');
     if (filters.dateScopeFilter === 'today') {
       filtered = filtered.filter((e) => e.date === todayStr);
+    } else if (isDateScopeDay(filters.dateScopeFilter)) {
+      filtered = filtered.filter((e) => e.date === filters.dateScopeFilter);
     } else if (filters.dateScopeFilter !== 'month' && filters.dateScopeFilter !== 'all') {
       // Specific month (YYYY-MM)
       filtered = filtered.filter((e) => {
@@ -147,6 +155,29 @@ export default function App() {
     return filteredExpenses.reduce((sum, e) => sum + e.amount, 0);
   }, [filteredExpenses]);
 
+  const sortedIncome = useMemo(() => {
+    const list = [...income];
+    list.sort((a, b) => {
+      let comparison = 0;
+      switch (incomeSortBy) {
+        case 'date':
+          comparison = a.date.localeCompare(b.date);
+          break;
+        case 'amount':
+          comparison = a.amount - b.amount;
+          break;
+        case 'source':
+          comparison = a.source.localeCompare(b.source);
+          break;
+        case 'note':
+          comparison = (a.note || '').toLowerCase().localeCompare((b.note || '').toLowerCase());
+          break;
+      }
+      return incomeSortOrder === 'asc' ? comparison : -comparison;
+    });
+    return list;
+  }, [income, incomeSortBy, incomeSortOrder]);
+
   const defaultDate = format(new Date(), 'yyyy-MM-dd');
   const firstDayOfMonth = `${year}-${String(month).padStart(2, '0')}-01`;
 
@@ -167,22 +198,45 @@ export default function App() {
   }, [addIncome, prevMonthNet, prevMonthLabel, firstDayOfMonth, refreshPrevMonthNet]);
 
   const handleRecalculateCarryOver = useCallback(async () => {
-    if (!alreadyCarriedOverFromPrev) return;
-    const balance = await fetchPreviousMonthClosingBalance(year, month);
-    const label = getCarriedOverSourceLabel(prevMonthLabel);
-    const entry = income.find((i) => i.source === label);
-    const target = Math.max(0, balance);
-    if (entry) {
+    if (!alreadyCarriedOverFromPrev || recalcBusy) return;
+    setRecalcBusy(true);
+    setRecalcFeedback(null);
+    try {
+      const balance = await fetchPreviousMonthClosingBalance(year, month);
+      const label = getCarriedOverSourceLabel(prevMonthLabel);
+      const entry = income.find((i) => i.source === label);
+      const target = Math.max(0, balance);
+      const previousAmount = entry?.amount ?? 0;
+
+      if (!entry) {
+        setRecalcFeedback({ type: 'unchanged', message: 'No carry-over entry found for this month.' });
+        return;
+      }
+
       if (target <= 0) {
         await deleteIncome(entry.id);
+        setRecalcFeedback({ type: 'removed', message: 'Carry-over removed — previous month had no surplus.' });
       } else if (Math.round(entry.amount * 100) !== Math.round(target * 100)) {
         await updateIncome(entry.id, { amount: target });
+        setRecalcFeedback({
+          type: 'updated',
+          message: `Carry-over updated from ${formatCurrency(previousAmount)} to ${formatCurrency(target)}.`,
+        });
+      } else {
+        setRecalcFeedback({
+          type: 'unchanged',
+          message: `Carry-over is already up to date at ${formatCurrency(target)}.`,
+        });
       }
+
+      await refreshIncome();
+      await refreshPrevMonthNet();
+    } finally {
+      setRecalcBusy(false);
     }
-    await refreshIncome();
-    await refreshPrevMonthNet();
   }, [
     alreadyCarriedOverFromPrev,
+    recalcBusy,
     year,
     month,
     refreshPrevMonthNet,
@@ -192,6 +246,27 @@ export default function App() {
     updateIncome,
     refreshIncome,
   ]);
+
+  useEffect(() => {
+    if (!recalcFeedback) return;
+    const timer = window.setTimeout(() => setRecalcFeedback(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [recalcFeedback]);
+
+  const handleIncomeSort = useCallback((column: IncomeSortBy) => {
+    if (incomeSortBy === column) {
+      setIncomeSortOrder((order) => (order === 'asc' ? 'desc' : 'asc'));
+      return;
+    }
+    const defaultOrder: Record<IncomeSortBy, 'asc' | 'desc'> = {
+      date: 'desc',
+      amount: 'desc',
+      source: 'asc',
+      note: 'asc',
+    };
+    setIncomeSortBy(column);
+    setIncomeSortOrder(defaultOrder[column]);
+  }, [incomeSortBy]);
 
   const handleExpenseSort = useCallback((column: ExpenseFiltersType['sortBy']) => {
     setFilters((f) => {
@@ -222,18 +297,20 @@ export default function App() {
         excludeFromDailyChart?: boolean;
       }
     ) => {
+      const original = expenses.find((e) => e.id === id);
       await updateExpense(id, updates);
-      if (updates.date) {
+
+      if (updates.date && original && updates.date !== original.date) {
         const [newYear, newMonth] = updates.date.split('-').map(Number);
         if (newYear !== year || newMonth !== month) {
           setMonth(newYear, newMonth);
         }
-        if (filters.dateScopeFilter === 'today') {
-          setFilters((f) => ({ ...f, dateScopeFilter: 'month' }));
+        if (filters.dateScopeFilter === 'today' || isDateScopeDay(filters.dateScopeFilter)) {
+          setFilters((f) => ({ ...f, dateScopeFilter: updates.date! }));
         }
       }
     },
-    [updateExpense, year, month, setMonth, filters.dateScopeFilter]
+    [updateExpense, expenses, year, month, setMonth, filters.dateScopeFilter]
   );
 
   const requireAuth = isSupabaseConfigured && auth && !auth.user && !auth.loading;
@@ -256,27 +333,47 @@ export default function App() {
         <section className="animate-fade-in">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
             <h2 className="font-display text-lg font-bold text-surface-900 dark:text-white">Dashboard</h2>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className={`grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-3 ${alreadyCarriedOverFromPrev ? 'grid-cols-2' : 'grid-cols-1'}`}>
               {alreadyCarriedOverFromPrev ? (
                 <button
                   type="button"
+                  disabled={recalcBusy}
                   onClick={() => void handleRecalculateCarryOver()}
-                  className="flex items-center gap-2 rounded-xl border border-surface-200 bg-white px-4 py-2.5 text-sm font-medium text-surface-700 transition hover:bg-surface-50 dark:border-surface-800 dark:bg-surface-800 dark:text-surface-300 dark:hover:bg-surface-700"
+                  className="flex items-center justify-center gap-2 rounded-xl border border-surface-200 bg-white px-3 py-2.5 text-sm font-medium text-surface-700 shadow-sm transition hover:-translate-y-0.5 hover:border-accent/40 hover:bg-surface-50 hover:shadow-md active:translate-y-0 disabled:opacity-60 dark:border-surface-800 dark:bg-surface-800 dark:text-surface-300 dark:hover:border-accent/30 dark:hover:bg-surface-700"
                 >
-                  <RefreshCw className="h-4 w-4 shrink-0" />
-                  Recalculate carry-over
+                  <RefreshCw className={`h-4 w-4 shrink-0 ${recalcBusy ? 'animate-spin' : ''}`} />
+                  <span className="truncate">Recalculate carry-over</span>
                 </button>
               ) : null}
               <button
                 type="button"
                 onClick={() => setReportOpen(true)}
-                className="flex items-center gap-2 rounded-xl border border-surface-200 bg-white px-4 py-2.5 text-sm font-medium text-surface-700 transition hover:bg-surface-50 dark:border-surface-800 dark:bg-surface-800 dark:text-surface-300 dark:hover:bg-surface-700"
+                className="flex items-center justify-center gap-2 rounded-xl border border-surface-200 bg-white px-3 py-2.5 text-sm font-medium text-surface-700 shadow-sm transition hover:-translate-y-0.5 hover:border-accent/40 hover:bg-surface-50 hover:shadow-md active:translate-y-0 dark:border-surface-800 dark:bg-surface-800 dark:text-surface-300 dark:hover:border-accent/30 dark:hover:bg-surface-700"
               >
-                <FileText className="h-4 w-4" />
-                Generate Report
+                <FileText className="h-4 w-4 shrink-0" />
+                <span className="truncate">Generate Report</span>
               </button>
             </div>
           </div>
+          {recalcFeedback && (
+            <div
+              className={`mb-4 flex items-start gap-2 rounded-xl border px-4 py-3 text-sm animate-slide-up ${
+                recalcFeedback.type === 'updated'
+                  ? 'border-green-200 bg-green-50 text-green-800 dark:border-green-900/50 dark:bg-green-900/20 dark:text-green-300'
+                  : recalcFeedback.type === 'removed'
+                    ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-300'
+                    : 'border-surface-200 bg-surface-50 text-surface-700 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-300'
+              }`}
+              role="status"
+            >
+              {recalcFeedback.type === 'updated' ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+              ) : (
+                <Info className="mt-0.5 h-4 w-4 shrink-0" />
+              )}
+              <span>{recalcFeedback.message}</span>
+            </div>
+          )}
           {!prevMonthLoading && (
             <CarryOverBanner
               amount={prevMonthNet ?? 0}
@@ -333,7 +430,15 @@ export default function App() {
                 Loading…
               </div>
             ) : (
-              <IncomeList income={income} onEdit={updateIncome} onDelete={deleteIncome} formatCurrency={formatCurrency} />
+              <IncomeList
+                income={sortedIncome}
+                onEdit={updateIncome}
+                onDelete={deleteIncome}
+                formatCurrency={formatCurrency}
+                sortBy={incomeSortBy}
+                sortOrder={incomeSortOrder}
+                onSortChange={handleIncomeSort}
+              />
             )}
           </div>
 
@@ -353,6 +458,9 @@ export default function App() {
                   totalAmount={filteredTotalAmount}
                   formatCurrency={formatCurrency}
                   availableMonths={availableMonths}
+                  viewYear={year}
+                  viewMonth={month}
+                  expenses={expenses}
                 />
                 <ExpenseList
                   expenses={filteredExpenses}

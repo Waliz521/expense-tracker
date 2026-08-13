@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { format } from 'date-fns';
-import { Trash2, Pencil, ChevronUp, ChevronDown } from 'lucide-react';
+import { Trash2, Pencil } from 'lucide-react';
 import { getCategoryById } from '../lib/categories';
 import { isSavingsWithdrawal } from '../lib/savings';
 import { CategoryIcon } from './icons';
+import { TableSortHeader } from './TableSortHeader';
 import { EditExpenseModal } from './EditExpenseModal';
 import type { ExpenseEntry } from '../lib/db';
 import type { ExpenseFilters } from './ExpenseFilters';
@@ -26,50 +27,6 @@ interface ExpenseListProps {
   sortBy: ExpenseFilters['sortBy'];
   sortOrder: ExpenseFilters['sortOrder'];
   onSortChange: (column: ExpenseFilters['sortBy']) => void;
-}
-
-function SortHeader({
-  label,
-  column,
-  active,
-  order,
-  onSort,
-  align,
-}: {
-  label: string;
-  column: ExpenseFilters['sortBy'];
-  active: boolean;
-  order: 'asc' | 'desc';
-  onSort: (column: ExpenseFilters['sortBy']) => void;
-  align?: 'right';
-}) {
-  return (
-    <th
-      scope="col"
-      className={`px-4 py-3 font-semibold text-surface-700 dark:text-surface-300 ${align === 'right' ? 'text-right' : 'text-left'}`}
-    >
-      <button
-        type="button"
-        onClick={() => onSort(column)}
-        className={`inline-flex items-center gap-1 rounded-lg px-1 py-0.5 transition hover:bg-surface-100 dark:hover:bg-surface-700/80 ${align === 'right' ? 'ml-auto' : ''}`}
-        aria-sort={active ? (order === 'asc' ? 'ascending' : 'descending') : 'none'}
-      >
-        <span>{label}</span>
-        {active ? (
-          order === 'asc' ? (
-            <ChevronUp className="h-4 w-4 shrink-0 text-accent" aria-hidden />
-          ) : (
-            <ChevronDown className="h-4 w-4 shrink-0 text-accent" aria-hidden />
-          )
-        ) : (
-          <span className="inline-flex flex-col opacity-40" aria-hidden>
-            <ChevronUp className="-mb-1.5 h-3 w-3" />
-            <ChevronDown className="h-3 w-3" />
-          </span>
-        )}
-      </button>
-    </th>
-  );
 }
 
 export function ExpenseList({
@@ -112,28 +69,28 @@ export function ExpenseList({
         <table className="w-full min-w-[400px] text-left text-sm">
           <thead>
             <tr className="border-b border-surface-200 bg-surface-50 dark:border-surface-800 dark:bg-surface-800">
-              <SortHeader
+              <TableSortHeader
                 label="Date"
                 column="date"
                 active={sortBy === 'date'}
                 order={sortOrder}
                 onSort={onSortChange}
               />
-              <SortHeader
+              <TableSortHeader
                 label="Category"
                 column="category"
                 active={sortBy === 'category'}
                 order={sortOrder}
                 onSort={onSortChange}
               />
-              <SortHeader
+              <TableSortHeader
                 label="Note"
                 column="note"
                 active={sortBy === 'note'}
                 order={sortOrder}
                 onSort={onSortChange}
               />
-              <SortHeader
+              <TableSortHeader
                 label="Amount"
                 column="amount"
                 active={sortBy === 'amount'}

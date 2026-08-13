@@ -132,34 +132,24 @@ export function AddExpense({ defaultDate, onAdd }: AddExpenseProps) {
             </div>
           </div>
           {!wealthCategory && (
-            <div className="mt-4 space-y-3">
-              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-surface-200 bg-surface-50 px-3 py-3 dark:border-surface-800 dark:bg-surface-800">
+            <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 rounded-lg border border-surface-200 bg-surface-50 px-3 py-2.5 dark:border-surface-800 dark:bg-surface-800">
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-surface-800 dark:text-surface-200">
                 <input
                   type="checkbox"
                   checked={paidFromSavings}
                   onChange={(e) => handlePaidFromSavingsChange(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-surface-300 text-accent focus:ring-accent"
+                  className="h-4 w-4 rounded border-surface-300 text-accent focus:ring-accent"
                 />
-                <span>
-                  <span className="block text-sm font-medium text-surface-800 dark:text-surface-200">Paid from savings</span>
-                  <span className="mt-0.5 block text-xs text-surface-500 dark:text-surface-400">
-                    Counts in your spending but won&apos;t reduce net again — it comes from your savings pool.
-                  </span>
-                </span>
+                Paid from savings
               </label>
-              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-surface-200 bg-surface-50 px-3 py-3 dark:border-surface-800 dark:bg-surface-800">
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-surface-800 dark:text-surface-200">
                 <input
                   type="checkbox"
                   checked={excludeFromDailyChart}
                   onChange={(e) => setExcludeFromDailyChart(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-surface-300 text-accent focus:ring-accent"
+                  className="h-4 w-4 rounded border-surface-300 text-accent focus:ring-accent"
                 />
-                <span>
-                  <span className="block text-sm font-medium text-surface-800 dark:text-surface-200">Exclude from daily chart</span>
-                  <span className="mt-0.5 block text-xs text-surface-500 dark:text-surface-400">
-                    Still counts in totals and category breakdown — hidden from the daily bar chart only.
-                  </span>
-                </span>
+                Exclude from daily chart
               </label>
             </div>
           )}

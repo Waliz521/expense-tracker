@@ -2,17 +2,31 @@ import { useState } from 'react';
 import { format } from 'date-fns';
 import { Trash2, Pencil } from 'lucide-react';
 import { EditIncomeModal } from './EditIncomeModal';
+import { TableSortHeader } from './TableSortHeader';
 import { isCarriedOverIncome } from '../lib/carryOver';
 import type { IncomeEntry } from '../lib/db';
+
+export type IncomeSortBy = 'date' | 'source' | 'note' | 'amount';
 
 interface IncomeListProps {
   income: IncomeEntry[];
   onEdit: (id: string, updates: { date: string; amount: number; source: string; note: string }) => Promise<void>;
   onDelete: (id: string) => void | Promise<void>;
   formatCurrency: (n: number) => string;
+  sortBy: IncomeSortBy;
+  sortOrder: 'asc' | 'desc';
+  onSortChange: (column: IncomeSortBy) => void;
 }
 
-export function IncomeList({ income, onEdit, onDelete, formatCurrency }: IncomeListProps) {
+export function IncomeList({
+  income,
+  onEdit,
+  onDelete,
+  formatCurrency,
+  sortBy,
+  sortOrder,
+  onSortChange,
+}: IncomeListProps) {
   const [editing, setEditing] = useState<IncomeEntry | null>(null);
   const [pendingDelete, setPendingDelete] = useState<IncomeEntry | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -27,12 +41,11 @@ export function IncomeList({ income, onEdit, onDelete, formatCurrency }: IncomeL
       setDeleting(false);
     }
   }
+
   if (income.length === 0) {
     return (
       <div className="rounded-2xl border border-surface-200 bg-white p-8 text-center dark:border-surface-800 dark:bg-surface-900">
-        <p className="text-surface-500 dark:text-surface-400">
-          No income entries this month. Add one above.
-        </p>
+        <p className="text-surface-500 dark:text-surface-400">No income entries this month. Add one above.</p>
       </div>
     );
   }
@@ -43,10 +56,10 @@ export function IncomeList({ income, onEdit, onDelete, formatCurrency }: IncomeL
         <table className="w-full min-w-[400px] text-left text-sm">
           <thead>
             <tr className="border-b border-surface-200 bg-surface-50 dark:border-surface-800 dark:bg-surface-800">
-              <th className="px-4 py-3 font-semibold text-surface-700 dark:text-surface-300">Date</th>
-              <th className="px-4 py-3 font-semibold text-surface-700 dark:text-surface-300">Source</th>
-              <th className="px-4 py-3 font-semibold text-surface-700 dark:text-surface-300">Note</th>
-              <th className="px-4 py-3 text-right font-semibold text-surface-700 dark:text-surface-300">Amount</th>
+              <TableSortHeader label="Date" column="date" active={sortBy === 'date'} order={sortOrder} onSort={onSortChange} />
+              <TableSortHeader label="Source" column="source" active={sortBy === 'source'} order={sortOrder} onSort={onSortChange} />
+              <TableSortHeader label="Note" column="note" active={sortBy === 'note'} order={sortOrder} onSort={onSortChange} />
+              <TableSortHeader label="Amount" column="amount" active={sortBy === 'amount'} order={sortOrder} onSort={onSortChange} align="right" />
               <th className="w-24 px-4 py-3 text-right font-semibold text-surface-700 dark:text-surface-300">Actions</th>
             </tr>
           </thead>
@@ -60,7 +73,7 @@ export function IncomeList({ income, onEdit, onDelete, formatCurrency }: IncomeL
                   {format(new Date(entry.date), 'MMM d, yyyy')}
                 </td>
                 <td className="px-4 py-3">
-                  <span className="flex items-center gap-2">
+                  <span className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-semibold text-green-600 dark:text-green-400">Rs</span>
                     {entry.source}
                     {isCarriedOverIncome(entry.source) && (
@@ -101,13 +114,7 @@ export function IncomeList({ income, onEdit, onDelete, formatCurrency }: IncomeL
           </tbody>
         </table>
       </div>
-      {editing && (
-        <EditIncomeModal
-          income={editing}
-          onSave={onEdit}
-          onClose={() => setEditing(null)}
-        />
-      )}
+      {editing && <EditIncomeModal income={editing} onSave={onEdit} onClose={() => setEditing(null)} />}
       {pendingDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/50" onClick={() => !deleting && setPendingDelete(null)} aria-hidden />
