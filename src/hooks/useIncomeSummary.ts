@@ -1,15 +1,18 @@
 import { useMemo } from 'react';
 import type { IncomeEntry } from '../lib/db';
+import { getEntryCurrency } from '../lib/currency';
+import type { ConvertFn } from '../lib/exchangeRates';
 
-export function useIncomeSummary(income: IncomeEntry[]) {
+export function useIncomeSummary(income: IncomeEntry[], convert: ConvertFn) {
   return useMemo(() => {
-    const total = income.reduce((sum, i) => sum + i.amount, 0);
+    const cv = (entry: IncomeEntry) => convert(entry.amount, getEntryCurrency(entry));
 
-    // Group by source
+    const total = income.reduce((sum, i) => sum + cv(i), 0);
+
     const bySourceMap = new Map<string, { total: number; count: number }>();
     for (const entry of income) {
       const current = bySourceMap.get(entry.source) ?? { total: 0, count: 0 };
-      current.total += entry.amount;
+      current.total += cv(entry);
       current.count += 1;
       bySourceMap.set(entry.source, current);
     }
@@ -23,11 +26,10 @@ export function useIncomeSummary(income: IncomeEntry[]) {
       }))
       .sort((a, b) => b.total - a.total);
 
-    // Daily totals
     const dailyMap = new Map<string, { total: number; count: number }>();
     for (const entry of income) {
       const current = dailyMap.get(entry.date) ?? { total: 0, count: 0 };
-      current.total += entry.amount;
+      current.total += cv(entry);
       current.count += 1;
       dailyMap.set(entry.date, current);
     }
@@ -37,5 +39,5 @@ export function useIncomeSummary(income: IncomeEntry[]) {
       .sort((a, b) => a.date.localeCompare(b.date));
 
     return { total, bySource, daily };
-  }, [income]);
+  }, [income, convert]);
 }

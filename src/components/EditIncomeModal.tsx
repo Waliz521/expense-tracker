@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { X } from 'lucide-react';
 import { INCOME_SOURCES } from '../lib/incomeSources';
+import { useCurrency } from '../context/CurrencyContext';
 import { DatePickerInput } from './DatePickerInput';
 import type { IncomeEntry } from '../lib/db';
 
@@ -11,6 +12,7 @@ interface EditIncomeModalProps {
 }
 
 export function EditIncomeModal({ income, onSave, onClose }: EditIncomeModalProps) {
+  const { currency } = useCurrency();
   const [date, setDate] = useState(income.date);
   const [amount, setAmount] = useState(income.amount.toString());
   const [source, setSource] = useState(income.source);
@@ -92,7 +94,7 @@ export function EditIncomeModal({ income, onSave, onClose }: EditIncomeModalProp
                       : 'border-surface-200 bg-white text-surface-700 hover:border-surface-300 dark:border-surface-800 dark:bg-surface-900 dark:text-surface-300'
                   }`}
                 >
-                  <span className="text-xs font-semibold">Rs</span>
+                  <span className="text-xs font-semibold">{currency}</span>
                   <span>{src}</span>
                 </button>
               ))}

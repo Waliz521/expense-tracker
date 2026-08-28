@@ -4,6 +4,7 @@ import { Trash2, Pencil } from 'lucide-react';
 import { EditIncomeModal } from './EditIncomeModal';
 import { TableSortHeader } from './TableSortHeader';
 import { isCarriedOverIncome } from '../lib/carryOver';
+import { getEntryCurrency } from '../lib/currency';
 import type { IncomeEntry } from '../lib/db';
 
 export type IncomeSortBy = 'date' | 'source' | 'note' | 'amount';
@@ -12,7 +13,7 @@ interface IncomeListProps {
   income: IncomeEntry[];
   onEdit: (id: string, updates: { date: string; amount: number; source: string; note: string }) => Promise<void>;
   onDelete: (id: string) => void | Promise<void>;
-  formatCurrency: (n: number) => string;
+  formatEntry: (amount: number, fromCurrency?: string) => string;
   sortBy: IncomeSortBy;
   sortOrder: 'asc' | 'desc';
   onSortChange: (column: IncomeSortBy) => void;
@@ -22,7 +23,7 @@ export function IncomeList({
   income,
   onEdit,
   onDelete,
-  formatCurrency,
+  formatEntry,
   sortBy,
   sortOrder,
   onSortChange,
@@ -74,7 +75,6 @@ export function IncomeList({
                 </td>
                 <td className="px-4 py-3">
                   <span className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold text-green-600 dark:text-green-400">Rs</span>
                     {entry.source}
                     {isCarriedOverIncome(entry.source) && (
                       <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">
@@ -87,7 +87,7 @@ export function IncomeList({
                   {entry.note || '—'}
                 </td>
                 <td className="px-4 py-3 text-right font-semibold text-green-600 dark:text-green-400">
-                  {formatCurrency(entry.amount)}
+                  {formatEntry(entry.amount, getEntryCurrency(entry))}
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-1">
@@ -152,7 +152,9 @@ export function IncomeList({
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-surface-500 dark:text-surface-400">Amount</span>
-                <span className="font-semibold text-green-600 dark:text-green-400">{formatCurrency(pendingDelete.amount)}</span>
+                <span className="font-semibold text-green-600 dark:text-green-400">
+                  {formatEntry(pendingDelete.amount, getEntryCurrency(pendingDelete))}
+                </span>
               </div>
               {pendingDelete.note ? (
                 <div className="text-sm">

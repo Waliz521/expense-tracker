@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Wallet, LogOut, Menu, X } from 'lucide-react';
 import { MonthPicker } from './MonthPicker';
 import { ThemeToggle } from './ThemeToggle';
+import { CurrencySelect } from './CurrencySelect';
 import { useAuthOptional } from '../context/AuthContext';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { FirstLoginDataNotice } from './FirstLoginDataNotice';
@@ -21,6 +22,7 @@ export function Layout({ children, year, month, onMonthChange }: LayoutProps) {
   const navControls = (
     <>
       <MonthPicker year={year} month={month} onMonthChange={onMonthChange} />
+      <CurrencySelect />
       <ThemeToggle />
       {showSignOut && (
         <button
@@ -75,6 +77,14 @@ export function Layout({ children, year, month, onMonthChange }: LayoutProps) {
                 </div>
               </div>
               
+              {/* Currency */}
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-surface-500 text-center">Currency</span>
+                <div className="flex justify-center">
+                  <CurrencySelect />
+                </div>
+              </div>
+
               {/* Theme and Sign Out in Single Row */}
               <div className="flex flex-col gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-surface-500 text-center">Theme</span>

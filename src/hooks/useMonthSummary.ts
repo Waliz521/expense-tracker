@@ -8,18 +8,22 @@ import {
   isExpenseExcludedFromDailyChart,
   type CategoryId,
 } from '../lib/categories';
+import { getEntryCurrency } from '../lib/currency';
 import { netSavingsFlow, sumSavingsDeposits, sumSavingsWithdrawals } from '../lib/savings';
+import type { ConvertFn } from '../lib/exchangeRates';
 
-export function useMonthSummary(expenses: ExpenseEntry[]) {
+export function useMonthSummary(expenses: ExpenseEntry[], convert: ConvertFn) {
   return useMemo(() => {
+    const cv = (amount: number, entry: ExpenseEntry) => convert(amount, getEntryCurrency(entry));
+
     const expenseEntries = expenses.filter((e) => !isWealthCategory(e.categoryId));
     const investmentEntries = expenses.filter((e) => isInvestmentCategory(e.categoryId));
 
-    const total = expenseEntries.reduce((sum, e) => sum + e.amount, 0);
-    const savings = netSavingsFlow(expenses);
-    const savingsDeposits = sumSavingsDeposits(expenses);
-    const savingsWithdrawals = sumSavingsWithdrawals(expenses);
-    const investments = investmentEntries.reduce((sum, e) => sum + e.amount, 0);
+    const total = expenseEntries.reduce((sum, e) => sum + cv(e.amount, e), 0);
+    const savings = netSavingsFlow(expenses, convert);
+    const savingsDeposits = sumSavingsDeposits(expenses, convert);
+    const savingsWithdrawals = sumSavingsWithdrawals(expenses, convert);
+    const investments = investmentEntries.reduce((sum, e) => sum + cv(e.amount, e), 0);
 
     const byCategoryMap = new Map<string, { total: number; count: number }>();
     for (const id of CATEGORY_IDS) {
@@ -29,7 +33,7 @@ export function useMonthSummary(expenses: ExpenseEntry[]) {
     }
     for (const e of expenseEntries) {
       const cur = byCategoryMap.get(e.categoryId) ?? { total: 0, count: 0 };
-      cur.total += e.amount;
+      cur.total += cv(e.amount, e);
       cur.count += 1;
       byCategoryMap.set(e.categoryId, cur);
     }
@@ -48,9 +52,10 @@ export function useMonthSummary(expenses: ExpenseEntry[]) {
     for (const e of expenseEntries) {
       if (isExpenseExcludedFromDailyChart(e)) continue;
       const cur = dailyMap.get(e.date) ?? { total: 0, count: 0, categories: new Map() };
-      cur.total += e.amount;
+      const converted = cv(e.amount, e);
+      cur.total += converted;
       cur.count += 1;
-      cur.categories.set(e.categoryId, (cur.categories.get(e.categoryId) ?? 0) + e.amount);
+      cur.categories.set(e.categoryId, (cur.categories.get(e.categoryId) ?? 0) + converted);
       dailyMap.set(e.date, cur);
     }
     const daily: DailyTotal[] = Array.from(dailyMap.entries())
@@ -69,5 +74,5 @@ export function useMonthSummary(expenses: ExpenseEntry[]) {
       .sort((a, b) => a.date.localeCompare(b.date));
 
     return { total, savings, savingsDeposits, savingsWithdrawals, investments, byCategory, daily };
-  }, [expenses]);
+  }, [expenses, convert]);
 }

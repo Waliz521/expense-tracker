@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import type { ExpenseEntry, IncomeEntry } from './db.types';
+import { DEFAULT_CURRENCY } from './currency';
 import type { CategoryId } from './categories';
 
 const EXPENSES_TABLE = 'expenses';
@@ -13,6 +14,7 @@ function toEntry(row: {
   note: string;
   paid_from_savings?: boolean | null;
   exclude_from_daily_chart?: boolean | null;
+  currency?: string | null;
   created_at: string;
 }): ExpenseEntry {
   return {
@@ -23,6 +25,7 @@ function toEntry(row: {
     note: row.note ?? '',
     paidFromSavings: row.paid_from_savings ?? false,
     excludeFromDailyChart: row.exclude_from_daily_chart ?? false,
+    currency: row.currency ?? DEFAULT_CURRENCY,
     createdAt: new Date(row.created_at).getTime(),
   };
 }
@@ -43,8 +46,9 @@ export async function addExpenseSupabase(
       note: entry.note,
       paid_from_savings: entry.paidFromSavings ?? false,
       exclude_from_daily_chart: entry.excludeFromDailyChart ?? false,
+      currency: entry.currency ?? DEFAULT_CURRENCY,
     })
-    .select('id, date, amount, category_id, note, paid_from_savings, exclude_from_daily_chart, created_at')
+    .select('id, date, amount, category_id, note, paid_from_savings, exclude_from_daily_chart, currency, created_at')
     .single();
 
   if (error) throw error;
@@ -62,6 +66,7 @@ export async function updateExpenseSupabase(
   if (updates.note != null) body.note = updates.note;
   if (updates.paidFromSavings != null) body.paid_from_savings = updates.paidFromSavings;
   if (updates.excludeFromDailyChart != null) body.exclude_from_daily_chart = updates.excludeFromDailyChart;
+  if (updates.currency != null) body.currency = updates.currency;
 
   const { error } = await supabase.from(EXPENSES_TABLE).update(body).eq('id', id);
   if (error) throw error;
@@ -82,7 +87,7 @@ export async function getExpensesByMonthSupabase(
 
   const { data, error } = await supabase
     .from(EXPENSES_TABLE)
-    .select('id, date, amount, category_id, note, paid_from_savings, exclude_from_daily_chart, created_at')
+    .select('id, date, amount, category_id, note, paid_from_savings, exclude_from_daily_chart, currency, created_at')
     .gte('date', start)
     .lte('date', end)
     .order('date', { ascending: false });
@@ -94,7 +99,7 @@ export async function getExpensesByMonthSupabase(
 export async function getExpensesByDateRangeSupabase(from: string, to: string): Promise<ExpenseEntry[]> {
   const { data, error } = await supabase
     .from(EXPENSES_TABLE)
-    .select('id, date, amount, category_id, note, paid_from_savings, exclude_from_daily_chart, created_at')
+    .select('id, date, amount, category_id, note, paid_from_savings, exclude_from_daily_chart, currency, created_at')
     .gte('date', from)
     .lte('date', to)
     .order('date', { ascending: false });
@@ -110,6 +115,7 @@ function toIncomeEntry(row: {
   amount: number;
   source: string;
   note: string;
+  currency?: string | null;
   created_at: string;
 }): IncomeEntry {
   return {
@@ -118,6 +124,7 @@ function toIncomeEntry(row: {
     amount: Number(row.amount),
     source: row.source,
     note: row.note ?? '',
+    currency: row.currency ?? DEFAULT_CURRENCY,
     createdAt: new Date(row.created_at).getTime(),
   };
 }
@@ -136,8 +143,9 @@ export async function addIncomeSupabase(
       amount: entry.amount,
       source: entry.source,
       note: entry.note,
+      currency: entry.currency ?? DEFAULT_CURRENCY,
     })
-    .select('id, date, amount, source, note, created_at')
+    .select('id, date, amount, source, note, currency, created_at')
     .single();
 
   if (error) throw error;
@@ -153,6 +161,7 @@ export async function updateIncomeSupabase(
   if (updates.amount != null) body.amount = updates.amount;
   if (updates.source != null) body.source = updates.source;
   if (updates.note != null) body.note = updates.note;
+  if (updates.currency != null) body.currency = updates.currency;
 
   const { error } = await supabase.from(INCOME_TABLE).update(body).eq('id', id);
   if (error) throw error;
@@ -173,7 +182,7 @@ export async function getIncomeByMonthSupabase(
 
   const { data, error } = await supabase
     .from(INCOME_TABLE)
-    .select('id, date, amount, source, note, created_at')
+    .select('id, date, amount, source, note, currency, created_at')
     .gte('date', start)
     .lte('date', end)
     .order('date', { ascending: false });
@@ -185,7 +194,7 @@ export async function getIncomeByMonthSupabase(
 export async function getIncomeByDateRangeSupabase(from: string, to: string): Promise<IncomeEntry[]> {
   const { data, error } = await supabase
     .from(INCOME_TABLE)
-    .select('id, date, amount, source, note, created_at')
+    .select('id, date, amount, source, note, currency, created_at')
     .gte('date', from)
     .lte('date', to)
     .order('date', { ascending: false });

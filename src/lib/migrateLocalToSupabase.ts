@@ -19,6 +19,7 @@ export async function migrateLocalToSupabase(): Promise<{ transferred: number; e
         note: e.note,
         paidFromSavings: e.paidFromSavings ?? false,
         excludeFromDailyChart: e.excludeFromDailyChart ?? false,
+        currency: e.currency ?? 'PKR',
       });
       transferred++;
     }

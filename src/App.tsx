@@ -23,24 +23,21 @@ import { computeMonthNet } from './lib/savings';
 import { useSavingsPool } from './hooks/useYearSavings';
 import { getCarriedOverSourceLabel, isCarriedOverIncome } from './lib/carryOver';
 import { isDateScopeDay } from './lib/dateFilters';
+import { getEntryCurrency } from './lib/currency';
+import { useCurrency } from './context/CurrencyContext';
 import { FileText, RefreshCw, CheckCircle2, Info } from 'lucide-react';
 import { format } from 'date-fns';
 
-function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'PKR', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(
-    amount
-  );
-}
-
 export default function App() {
+  const { formatCurrency, formatEntry, convertToDisplay, currency } = useCurrency();
   const auth = useAuthOptional();
   const { year, month, setMonth } = useMonthRange();
   const { expenses, loading, addExpense, updateExpense, deleteExpense, refresh } = useExpenses(year, month);
   const { income, loading: incomeLoading, addIncome, updateIncome, deleteIncome, refresh: refreshIncome } = useIncome(year, month);
-  const { total, savings, investments, byCategory, daily } = useMonthSummary(expenses);
-  const { total: incomeTotal } = useIncomeSummary(income);
-  const net = useMemo(() => computeMonthNet(incomeTotal, expenses), [incomeTotal, expenses]);
-  const { pool: savingsPool, loading: savingsPoolLoading, refresh: refreshSavingsPool } = useSavingsPool(year, month);
+  const { total, savings, investments, byCategory, daily } = useMonthSummary(expenses, convertToDisplay);
+  const { total: incomeTotal } = useIncomeSummary(income, convertToDisplay);
+  const net = useMemo(() => computeMonthNet(incomeTotal, expenses, convertToDisplay), [incomeTotal, expenses, convertToDisplay]);
+  const { pool: savingsPool, loading: savingsPoolLoading, refresh: refreshSavingsPool } = useSavingsPool(year, month, convertToDisplay);
 
   useEffect(() => {
     refreshSavingsPool();
@@ -50,7 +47,7 @@ export default function App() {
     loading: prevMonthLoading,
     prevMonthLabel,
     refresh: refreshPrevMonthNet,
-  } = usePreviousMonthNet(year, month);
+  } = usePreviousMonthNet(year, month, convertToDisplay);
 
   const [carryBusy, setCarryBusy] = useState(false);
   const [recalcBusy, setRecalcBusy] = useState(false);
@@ -152,8 +149,11 @@ export default function App() {
 
   // Calculate total amount for filtered expenses
   const filteredTotalAmount = useMemo(() => {
-    return filteredExpenses.reduce((sum, e) => sum + e.amount, 0);
-  }, [filteredExpenses]);
+    return filteredExpenses.reduce(
+      (sum, e) => sum + convertToDisplay(e.amount, e.currency ?? 'PKR'),
+      0
+    );
+  }, [filteredExpenses, convertToDisplay]);
 
   const sortedIncome = useMemo(() => {
     const list = [...income];
@@ -181,6 +181,16 @@ export default function App() {
   const defaultDate = format(new Date(), 'yyyy-MM-dd');
   const firstDayOfMonth = `${year}-${String(month).padStart(2, '0')}-01`;
 
+  const handleAddExpense = useCallback(
+    (entry: Parameters<typeof addExpense>[0]) => addExpense({ ...entry, currency }),
+    [addExpense, currency]
+  );
+
+  const handleAddIncome = useCallback(
+    (entry: Parameters<typeof addIncome>[0]) => addIncome({ ...entry, currency }),
+    [addIncome, currency]
+  );
+
   const handleCarryOver = useCallback(async () => {
     if (prevMonthNet == null || prevMonthNet <= 0) return;
     setCarryBusy(true);
@@ -190,23 +200,24 @@ export default function App() {
         amount: prevMonthNet,
         source: getCarriedOverSourceLabel(prevMonthLabel),
         note: `Carried over from ${prevMonthLabel}`,
+        currency,
       });
       await refreshPrevMonthNet();
     } finally {
       setCarryBusy(false);
     }
-  }, [addIncome, prevMonthNet, prevMonthLabel, firstDayOfMonth, refreshPrevMonthNet]);
+  }, [addIncome, prevMonthNet, prevMonthLabel, firstDayOfMonth, refreshPrevMonthNet, currency]);
 
   const handleRecalculateCarryOver = useCallback(async () => {
     if (!alreadyCarriedOverFromPrev || recalcBusy) return;
     setRecalcBusy(true);
     setRecalcFeedback(null);
     try {
-      const balance = await fetchPreviousMonthClosingBalance(year, month);
+      const balance = await fetchPreviousMonthClosingBalance(year, month, convertToDisplay);
       const label = getCarriedOverSourceLabel(prevMonthLabel);
       const entry = income.find((i) => i.source === label);
       const target = Math.max(0, balance);
-      const previousAmount = entry?.amount ?? 0;
+      const previousAmount = entry ? convertToDisplay(entry.amount, getEntryCurrency(entry)) : 0;
 
       if (!entry) {
         setRecalcFeedback({ type: 'unchanged', message: 'No carry-over entry found for this month.' });
@@ -217,7 +228,7 @@ export default function App() {
         await deleteIncome(entry.id);
         setRecalcFeedback({ type: 'removed', message: 'Carry-over removed — previous month had no surplus.' });
       } else if (Math.round(entry.amount * 100) !== Math.round(target * 100)) {
-        await updateIncome(entry.id, { amount: target });
+        await updateIncome(entry.id, { amount: target, currency });
         setRecalcFeedback({
           type: 'updated',
           message: `Carry-over updated from ${formatCurrency(previousAmount)} to ${formatCurrency(target)}.`,
@@ -244,7 +255,9 @@ export default function App() {
     income,
     deleteIncome,
     updateIncome,
-    refreshIncome,
+    convertToDisplay,
+    currency,
+    formatCurrency,
   ]);
 
   useEffect(() => {
@@ -408,7 +421,7 @@ export default function App() {
             <CategoryBreakdownTable byCategory={byCategory} formatCurrency={formatCurrency} />
           </div>
           {reportOpen && (
-            <ReportModal onClose={() => setReportOpen(false)} formatCurrency={formatCurrency} />
+            <ReportModal onClose={() => setReportOpen(false)} />
           )}
         </section>
 
@@ -417,8 +430,8 @@ export default function App() {
           <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
             <h2 className="font-display text-lg font-bold text-surface-900 dark:text-white">Transactions</h2>
             <div className="flex flex-wrap items-center gap-3">
-              <AddIncome defaultDate={defaultDate} onAdd={addIncome} />
-              <AddExpense defaultDate={defaultDate} onAdd={addExpense} />
+              <AddIncome defaultDate={defaultDate} onAdd={handleAddIncome} />
+              <AddExpense defaultDate={defaultDate} onAdd={handleAddExpense} />
             </div>
           </div>
 
@@ -434,7 +447,7 @@ export default function App() {
                 income={sortedIncome}
                 onEdit={updateIncome}
                 onDelete={deleteIncome}
-                formatCurrency={formatCurrency}
+                formatEntry={formatEntry}
                 sortBy={incomeSortBy}
                 sortOrder={incomeSortOrder}
                 onSortChange={handleIncomeSort}
@@ -466,7 +479,7 @@ export default function App() {
                   expenses={filteredExpenses}
                   onEdit={handleUpdateExpense}
                   onDelete={deleteExpense}
-                  formatCurrency={formatCurrency}
+                  formatEntry={formatEntry}
                   sortBy={filters.sortBy}
                   sortOrder={filters.sortOrder}
                   onSortChange={handleExpenseSort}

@@ -3,6 +3,7 @@ import { format } from 'date-fns';
 import { Trash2, Pencil } from 'lucide-react';
 import { getCategoryById } from '../lib/categories';
 import { isSavingsWithdrawal } from '../lib/savings';
+import { getEntryCurrency } from '../lib/currency';
 import { CategoryIcon } from './icons';
 import { TableSortHeader } from './TableSortHeader';
 import { EditExpenseModal } from './EditExpenseModal';
@@ -23,7 +24,7 @@ interface ExpenseListProps {
     }
   ) => Promise<void>;
   onDelete: (id: string) => void | Promise<void>;
-  formatCurrency: (n: number) => string;
+  formatEntry: (amount: number, fromCurrency?: string) => string;
   sortBy: ExpenseFilters['sortBy'];
   sortOrder: ExpenseFilters['sortOrder'];
   onSortChange: (column: ExpenseFilters['sortBy']) => void;
@@ -33,7 +34,7 @@ export function ExpenseList({
   expenses,
   onEdit,
   onDelete,
-  formatCurrency,
+  formatEntry,
   sortBy,
   sortOrder,
   onSortChange,
@@ -132,7 +133,7 @@ export function ExpenseList({
                     {e.note || '—'}
                   </td>
                   <td className="px-4 py-3 text-right font-semibold text-surface-900 dark:text-white">
-                    {formatCurrency(e.amount)}
+                    {formatEntry(e.amount, getEntryCurrency(e))}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-1">
@@ -193,7 +194,9 @@ export function ExpenseList({
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-surface-500 dark:text-surface-400">Amount</span>
-                <span className="font-semibold text-surface-900 dark:text-white">{formatCurrency(pendingDelete.amount)}</span>
+                <span className="font-semibold text-surface-900 dark:text-white">
+                  {formatEntry(pendingDelete.amount, getEntryCurrency(pendingDelete))}
+                </span>
               </div>
               {pendingDelete.note ? (
                 <div className="text-sm">

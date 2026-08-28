@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getExpensesByDateRange } from '../lib/db';
 import { isInvestmentCategory, isSavingsCategory } from '../lib/categories';
+import { getEntryCurrency } from '../lib/currency';
 import { netSavingsFlow, sumSavingsDeposits, sumSavingsWithdrawals } from '../lib/savings';
+import type { ConvertFn } from '../lib/exchangeRates';
 import { format } from 'date-fns';
 
 export type WealthKind = 'savings' | 'investments';
@@ -12,7 +14,7 @@ export interface MonthlyWealthTotal {
   total: number;
 }
 
-export function useYearWealth(year: number, kind: WealthKind, enabled: boolean) {
+export function useYearWealth(year: number, kind: WealthKind, enabled: boolean, convert: ConvertFn) {
   const [yearTotal, setYearTotal] = useState(0);
   const [byMonth, setByMonth] = useState<MonthlyWealthTotal[]>([]);
   const [loading, setLoading] = useState(false);
@@ -21,6 +23,7 @@ export function useYearWealth(year: number, kind: WealthKind, enabled: boolean) 
     setLoading(true);
     try {
       const expenses = await getExpensesByDateRange(`${year}-01-01`, `${year}-12-31`);
+      const cv = (amount: number, entry: { currency?: string }) => convert(amount, getEntryCurrency(entry));
 
       if (kind === 'investments') {
         const entries = expenses.filter((e) => isInvestmentCategory(e.categoryId));
@@ -28,9 +31,9 @@ export function useYearWealth(year: number, kind: WealthKind, enabled: boolean) 
         for (let m = 1; m <= 12; m++) monthMap.set(m, 0);
         for (const e of entries) {
           const m = parseInt(e.date.split('-')[1], 10);
-          monthMap.set(m, (monthMap.get(m) ?? 0) + e.amount);
+          monthMap.set(m, (monthMap.get(m) ?? 0) + cv(e.amount, e));
         }
-        setYearTotal(entries.reduce((s, e) => s + e.amount, 0));
+        setYearTotal(entries.reduce((s, e) => s + cv(e.amount, e), 0));
         setByMonth(
           Array.from(monthMap.entries())
             .map(([month, total]) => ({
@@ -43,20 +46,20 @@ export function useYearWealth(year: number, kind: WealthKind, enabled: boolean) 
         return;
       }
 
-      // Savings: deposits minus paid-from-savings withdrawals
       const monthMap = new Map<number, { deposits: number; withdrawals: number }>();
       for (let m = 1; m <= 12; m++) monthMap.set(m, { deposits: 0, withdrawals: 0 });
 
       for (const e of expenses) {
         const m = parseInt(e.date.split('-')[1], 10);
         const cur = monthMap.get(m)!;
-        if (isSavingsCategory(e.categoryId)) cur.deposits += e.amount;
+        const converted = cv(e.amount, e);
+        if (isSavingsCategory(e.categoryId)) cur.deposits += converted;
         if (e.paidFromSavings && !isInvestmentCategory(e.categoryId) && !isSavingsCategory(e.categoryId)) {
-          cur.withdrawals += e.amount;
+          cur.withdrawals += converted;
         }
       }
 
-      setYearTotal(netSavingsFlow(expenses));
+      setYearTotal(netSavingsFlow(expenses, convert));
       setByMonth(
         Array.from(monthMap.entries())
           .map(([month, { deposits, withdrawals }]) => ({
@@ -69,7 +72,7 @@ export function useYearWealth(year: number, kind: WealthKind, enabled: boolean) 
     } finally {
       setLoading(false);
     }
-  }, [year, kind]);
+  }, [year, kind, convert]);
 
   useEffect(() => {
     if (enabled) load();
@@ -78,7 +81,7 @@ export function useYearWealth(year: number, kind: WealthKind, enabled: boolean) 
   return { yearTotal, byMonth, loading };
 }
 
-export function useSavingsPool(year: number, month: number) {
+export function useSavingsPool(year: number, month: number, convert: ConvertFn) {
   const [pool, setPool] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -88,13 +91,13 @@ export function useSavingsPool(year: number, month: number) {
       const lastDay = new Date(year, month, 0).getDate();
       const end = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
       const expenses = await getExpensesByDateRange('2000-01-01', end);
-      setPool(netSavingsFlow(expenses));
+      setPool(netSavingsFlow(expenses, convert));
     } catch {
       setPool(null);
     } finally {
       setLoading(false);
     }
-  }, [year, month]);
+  }, [year, month, convert]);
 
   useEffect(() => {
     load();
@@ -103,5 +106,4 @@ export function useSavingsPool(year: number, month: number) {
   return { pool, loading, refresh: load };
 }
 
-// Re-export helpers for year modal subtitles
 export { sumSavingsDeposits, sumSavingsWithdrawals };

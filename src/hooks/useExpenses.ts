@@ -32,6 +32,7 @@ export function useExpenses(year: number, month: number) {
       note: string;
       paidFromSavings?: boolean;
       excludeFromDailyChart?: boolean;
+      currency?: string;
     }) => {
       const created = await dbAdd(entry);
       const [y, m] = entry.date.split('-').map(Number);

@@ -23,7 +23,7 @@ export function useIncome(year: number, month: number) {
   }, [load]);
 
   const addIncome = useCallback(
-    async (entry: { date: string; amount: number; source: string; note: string }) => {
+    async (entry: { date: string; amount: number; source: string; note: string; currency?: string }) => {
       const created = await dbAdd(entry);
       const [y, m] = entry.date.split('-').map(Number);
       if (y === year && m === month) {
@@ -35,7 +35,7 @@ export function useIncome(year: number, month: number) {
   );
 
   const updateIncome = useCallback(
-    async (id: string, updates: Partial<Pick<IncomeEntry, 'amount' | 'source' | 'note' | 'date'>>) => {
+    async (id: string, updates: Partial<Pick<IncomeEntry, 'amount' | 'source' | 'note' | 'date' | 'currency'>>) => {
       await dbUpdate(id, updates);
       await load();
     },

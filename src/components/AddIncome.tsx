@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Plus, Loader2 } from 'lucide-react';
 import { INCOME_SOURCES } from '../lib/incomeSources';
+import { useCurrency } from '../context/CurrencyContext';
 import { DatePickerInput } from './DatePickerInput';
 
 interface AddIncomeProps {
@@ -9,6 +10,7 @@ interface AddIncomeProps {
 }
 
 export function AddIncome({ defaultDate, onAdd }: AddIncomeProps) {
+  const { currency } = useCurrency();
   const [date, setDate] = useState(defaultDate);
   const [amount, setAmount] = useState('');
   const [source, setSource] = useState<string>(INCOME_SOURCES[0]);
@@ -81,7 +83,7 @@ export function AddIncome({ defaultDate, onAdd }: AddIncomeProps) {
                       : 'border-surface-200 bg-white text-surface-700 hover:border-surface-300 dark:border-surface-800 dark:bg-surface-900 dark:text-surface-300'
                   }`}
                 >
-                  <span className="text-xs font-semibold">Rs</span>
+                  <span className="text-xs font-semibold">{currency}</span>
                   <span>{src}</span>
                 </button>
               ))}

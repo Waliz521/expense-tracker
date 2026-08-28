@@ -5,12 +5,14 @@ import { format, subMonths } from 'date-fns';
 import { getExpensesByDateRange, getIncomeByDateRange } from '../lib/db';
 import { generateReportPdf } from '../lib/reportPdf';
 
+import { useCurrency } from '../context/CurrencyContext';
+
 interface ReportModalProps {
   onClose: () => void;
-  formatCurrency: (n: number) => string;
 }
 
-export function ReportModal({ onClose, formatCurrency }: ReportModalProps) {
+export function ReportModal({ onClose }: ReportModalProps) {
+  const { formatCurrency, convertToDisplay } = useCurrency();
   const today = format(new Date(), 'yyyy-MM-dd');
   const defaultFrom = format(subMonths(new Date(), 1), 'yyyy-MM-dd');
   const [from, setFrom] = useState(defaultFrom);
@@ -30,7 +32,7 @@ export function ReportModal({ onClose, formatCurrency }: ReportModalProps) {
         getIncomeByDateRange(from, to),
         getExpensesByDateRange(from, to),
       ]);
-      await generateReportPdf(from, to, income, expenses, formatCurrency);
+      await generateReportPdf(from, to, income, expenses, convertToDisplay, formatCurrency);
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to generate report');

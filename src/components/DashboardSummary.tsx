@@ -3,6 +3,7 @@ import { TrendingUp, Layers, PiggyBank, ChevronDown, X } from 'lucide-react';
 import type { CategorySummary } from '../types/expense';
 import { getCategoryById } from '../lib/categories';
 import { CategoryIcon } from './icons';
+import { useCurrency } from '../context/CurrencyContext';
 import { useYearWealth, type WealthKind } from '../hooks/useYearSavings';
 
 interface DashboardSummaryProps {
@@ -44,7 +45,8 @@ function YearWealthModal({
   formatCurrency: (n: number) => string;
   onClose: () => void;
 }) {
-  const { yearTotal, byMonth, loading } = useYearWealth(year, kind, true);
+  const { convertToDisplay } = useCurrency();
+  const { yearTotal, byMonth, loading } = useYearWealth(year, kind, true, convertToDisplay);
   const meta = WEALTH_META[kind];
 
   return (
@@ -125,6 +127,7 @@ export function DashboardSummary({
   formatCurrency,
 }: DashboardSummaryProps) {
   const [yearModal, setYearModal] = useState<WealthKind | null>(null);
+  const { currency } = useCurrency();
   const netAmount = net;
 
   const cardClass =
@@ -139,7 +142,7 @@ export function DashboardSummary({
           <div className={cardClass}>
             <div className="flex items-start gap-3">
               <div className="shrink-0 rounded-xl bg-green-500/10 p-2.5 dark:bg-green-500/20 sm:p-3">
-                <span className="text-lg font-bold text-green-600 dark:text-green-400 sm:text-xl">Rs</span>
+                <span className="text-sm font-bold text-green-600 dark:text-green-400 sm:text-base">{currency}</span>
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-surface-500 dark:text-surface-400">Income</p>

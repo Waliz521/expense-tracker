@@ -10,6 +10,8 @@ export interface ExpenseEntry {
   paidFromSavings?: boolean;
   /** When true, omitted from the daily spending bar chart (still in totals & breakdown). */
   excludeFromDailyChart?: boolean;
+  /** ISO 4217 code this entry was recorded in. */
+  currency?: string;
   createdAt: number;
 }
 
@@ -19,5 +21,7 @@ export interface IncomeEntry {
   amount: number;
   source: string; // e.g., "Salary", "Freelance", "Investment", etc.
   note: string;
+  /** ISO 4217 code this entry was recorded in. */
+  currency?: string;
   createdAt: number;
 }

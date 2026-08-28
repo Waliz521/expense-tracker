@@ -4,33 +4,29 @@ import type { ExpenseEntry, IncomeEntry } from './db';
 import { getCategoryById } from './categories';
 import { isInvestmentCategory, isSavingsCategory, isWealthCategory } from './categories';
 import { format, parseISO } from 'date-fns';
-
-function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat(undefined, {
-    style: 'currency',
-    currency: 'PKR',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
+import { DEFAULT_CURRENCY, formatCurrencyAmount, getEntryCurrency } from './currency';
+import type { ConvertFn } from './exchangeRates';
 
 export async function generateReportPdf(
   from: string,
   to: string,
   income: IncomeEntry[],
   expenses: ExpenseEntry[],
-  formatCurr: (n: number) => string = formatCurrency
+  convert: ConvertFn,
+  formatCurr: (n: number) => string = (n) => formatCurrencyAmount(n, DEFAULT_CURRENCY)
 ): Promise<void> {
+  const cv = (amount: number, entry: { currency?: string }) => convert(amount, getEntryCurrency(entry));
+
   const doc = new jsPDF();
 
   const expenseEntries = expenses.filter((e) => !isWealthCategory(e.categoryId));
   const savingsEntries = expenses.filter((e) => isSavingsCategory(e.categoryId));
   const investmentEntries = expenses.filter((e) => isInvestmentCategory(e.categoryId));
 
-  const incomeTotal = income.reduce((s, i) => s + i.amount, 0);
-  const expenseTotal = expenseEntries.reduce((s, e) => s + e.amount, 0);
-  const savingsTotal = savingsEntries.reduce((s, e) => s + e.amount, 0);
-  const investmentsTotal = investmentEntries.reduce((s, e) => s + e.amount, 0);
+  const incomeTotal = income.reduce((s, i) => s + cv(i.amount, i), 0);
+  const expenseTotal = expenseEntries.reduce((s, e) => s + cv(e.amount, e), 0);
+  const savingsTotal = savingsEntries.reduce((s, e) => s + cv(e.amount, e), 0);
+  const investmentsTotal = investmentEntries.reduce((s, e) => s + cv(e.amount, e), 0);
   const net = incomeTotal - expenseTotal - savingsTotal - investmentsTotal;
 
   const fromLabel = format(parseISO(from), 'MMM d, yyyy');
@@ -70,7 +66,7 @@ export async function generateReportPdf(
   if (income.length > 0) {
     const bySource = new Map<string, number>();
     for (const i of income) {
-      bySource.set(i.source, (bySource.get(i.source) ?? 0) + i.amount);
+      bySource.set(i.source, (bySource.get(i.source) ?? 0) + cv(i.amount, i));
     }
     doc.setFontSize(12);
     doc.text('Income by Source', 14, y);
@@ -92,7 +88,7 @@ export async function generateReportPdf(
     const byCat = new Map<string, number>();
     for (const e of expenseEntries) {
       const label = getCategoryById(e.categoryId).label;
-      byCat.set(label, (byCat.get(label) ?? 0) + e.amount);
+      byCat.set(label, (byCat.get(label) ?? 0) + cv(e.amount, e));
     }
     doc.setFontSize(12);
     doc.text('Expenses by Category', 14, y);
@@ -123,11 +119,16 @@ export async function generateReportPdf(
 
     const rows: string[][] = [];
     const combined = [
-      ...income.map((i) => ({ date: i.date, desc: i.source, amount: i.amount, type: 'Income' as const })),
+      ...income.map((i) => ({
+        date: i.date,
+        desc: i.source,
+        amount: cv(i.amount, i),
+        type: 'Income' as const,
+      })),
       ...expenseEntries.map((e) => ({
         date: e.date,
         desc: e.note || getCategoryById(e.categoryId).label,
-        amount: -e.amount,
+        amount: -cv(e.amount, e),
         type: 'Expense' as const,
       })),
     ].sort((a, b) => b.date.localeCompare(a.date));

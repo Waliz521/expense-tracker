@@ -6,6 +6,7 @@ import { isDateScopeDay, PICK_DAY_FILTER } from '../lib/dateFilters';
 import { CustomDropdown, type DropdownOption } from './CustomDropdown';
 import { CategoryIcon } from './icons';
 import { DatePickerInput } from './DatePickerInput';
+import { useCurrency } from '../context/CurrencyContext';
 import { format, parseISO, endOfMonth } from 'date-fns';
 import type { ExpenseEntry } from '../lib/db';
 
@@ -46,6 +47,7 @@ export function ExpenseFilters({
   viewMonth,
   expenses,
 }: ExpenseFiltersProps) {
+  const { currency } = useCurrency();
   const [isOpen, setIsOpen] = useState(false);
   const [showDayPicker, setShowDayPicker] = useState(false);
 
@@ -128,8 +130,8 @@ export function ExpenseFilters({
   const sortOptions: DropdownOption<string>[] = [
     { value: 'date-desc', label: 'Date (Newest)', icon: <Calendar className="h-4 w-4" /> },
     { value: 'date-asc', label: 'Date (Oldest)', icon: <Calendar className="h-4 w-4" /> },
-    { value: 'amount-desc', label: 'Amount (High to Low)', icon: <span className="text-xs font-semibold">Rs</span> },
-    { value: 'amount-asc', label: 'Amount (Low to High)', icon: <span className="text-xs font-semibold">Rs</span> },
+    { value: 'amount-desc', label: 'Amount (High to Low)', icon: <span className="text-xs font-semibold">{currency}</span> },
+    { value: 'amount-asc', label: 'Amount (Low to High)', icon: <span className="text-xs font-semibold">{currency}</span> },
     { value: 'category-asc', label: 'Category (A-Z)', icon: <Layers className="h-4 w-4" /> },
     { value: 'category-desc', label: 'Category (Z-A)', icon: <Layers className="h-4 w-4" /> },
     { value: 'note-asc', label: 'Note (A-Z)', icon: <Search className="h-4 w-4" /> },
