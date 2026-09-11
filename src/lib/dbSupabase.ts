@@ -6,6 +6,13 @@ import type { CategoryId } from './categories';
 const EXPENSES_TABLE = 'expenses';
 const INCOME_TABLE = 'income';
 
+/** PostgREST returns at most 1000 rows per request unless paginated. */
+const PAGE_SIZE = 1000;
+
+function normalizeDate(value: string): string {
+  return value.slice(0, 10);
+}
+
 function toEntry(row: {
   id: string;
   date: string;
@@ -19,7 +26,7 @@ function toEntry(row: {
 }): ExpenseEntry {
   return {
     id: row.id,
-    date: row.date,
+    date: normalizeDate(String(row.date)),
     amount: Number(row.amount),
     categoryId: row.category_id as CategoryId,
     note: row.note ?? '',
@@ -97,15 +104,28 @@ export async function getExpensesByMonthSupabase(
 }
 
 export async function getExpensesByDateRangeSupabase(from: string, to: string): Promise<ExpenseEntry[]> {
-  const { data, error } = await supabase
-    .from(EXPENSES_TABLE)
-    .select('id, date, amount, category_id, note, paid_from_savings, exclude_from_daily_chart, currency, created_at')
-    .gte('date', from)
-    .lte('date', to)
-    .order('date', { ascending: false });
+  const select =
+    'id, date, amount, category_id, note, paid_from_savings, exclude_from_daily_chart, currency, created_at';
+  const all: ExpenseEntry[] = [];
+  let offset = 0;
 
-  if (error) throw error;
-  return (data ?? []).map(toEntry);
+  while (true) {
+    const { data, error } = await supabase
+      .from(EXPENSES_TABLE)
+      .select(select)
+      .gte('date', from)
+      .lte('date', to)
+      .order('date', { ascending: false })
+      .range(offset, offset + PAGE_SIZE - 1);
+
+    if (error) throw error;
+    const batch = (data ?? []).map(toEntry);
+    all.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
+    offset += PAGE_SIZE;
+  }
+
+  return all;
 }
 
 // Income functions
@@ -120,7 +140,7 @@ function toIncomeEntry(row: {
 }): IncomeEntry {
   return {
     id: row.id,
-    date: row.date,
+    date: normalizeDate(String(row.date)),
     amount: Number(row.amount),
     source: row.source,
     note: row.note ?? '',
@@ -192,13 +212,25 @@ export async function getIncomeByMonthSupabase(
 }
 
 export async function getIncomeByDateRangeSupabase(from: string, to: string): Promise<IncomeEntry[]> {
-  const { data, error } = await supabase
-    .from(INCOME_TABLE)
-    .select('id, date, amount, source, note, currency, created_at')
-    .gte('date', from)
-    .lte('date', to)
-    .order('date', { ascending: false });
+  const select = 'id, date, amount, source, note, currency, created_at';
+  const all: IncomeEntry[] = [];
+  let offset = 0;
 
-  if (error) throw error;
-  return (data ?? []).map(toIncomeEntry);
+  while (true) {
+    const { data, error } = await supabase
+      .from(INCOME_TABLE)
+      .select(select)
+      .gte('date', from)
+      .lte('date', to)
+      .order('date', { ascending: false })
+      .range(offset, offset + PAGE_SIZE - 1);
+
+    if (error) throw error;
+    const batch = (data ?? []).map(toIncomeEntry);
+    all.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
+    offset += PAGE_SIZE;
+  }
+
+  return all;
 }

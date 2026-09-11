@@ -32,6 +32,13 @@ export function sumExpensesForNet(expenses: ExpenseEntry[], convert: ConvertFn):
     .reduce((s, e) => s + cv(e.amount, e, convert), 0);
 }
 
+/** All non-wealth spending (includes paid-from-savings), matches dashboard “expenses” total. */
+export function sumLivingExpenses(expenses: ExpenseEntry[], convert: ConvertFn): number {
+  return expenses
+    .filter((e) => !isWealthCategory(e.categoryId))
+    .reduce((s, e) => s + cv(e.amount, e, convert), 0);
+}
+
 export function computeMonthNet(incomeTotal: number, expenses: ExpenseEntry[], convert: ConvertFn): number {
   const investments = expenses
     .filter((e) => isInvestmentCategory(e.categoryId))

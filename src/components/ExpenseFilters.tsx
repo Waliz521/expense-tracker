@@ -2,7 +2,12 @@ import { useMemo, useState } from 'react';
 import { Filter, X, Search, Calendar, Layers } from 'lucide-react';
 import { EXPENSE_CATEGORIES } from '../lib/categories';
 import type { CategoryId } from '../lib/categories';
-import { isDateScopeDay, PICK_DAY_FILTER } from '../lib/dateFilters';
+import {
+  ALL_TIME_FILTER,
+  CUSTOM_RANGE_FILTER,
+  isDateScopeDay,
+  PICK_DAY_FILTER,
+} from '../lib/dateFilters';
 import { CustomDropdown, type DropdownOption } from './CustomDropdown';
 import { CategoryIcon } from './icons';
 import { DatePickerInput } from './DatePickerInput';
@@ -16,7 +21,9 @@ export interface ExpenseFilters {
   sortBy: 'date' | 'amount' | 'category' | 'note';
   sortOrder: 'asc' | 'desc';
   includeSavings: boolean;
-  dateScopeFilter: 'today' | 'month' | 'all' | string;
+  dateScopeFilter: 'today' | 'month' | 'all' | typeof ALL_TIME_FILTER | typeof CUSTOM_RANGE_FILTER | string;
+  customRangeFrom: string;
+  customRangeTo: string;
 }
 
 interface ExpenseFiltersProps {
@@ -50,6 +57,7 @@ export function ExpenseFilters({
   const { currency } = useCurrency();
   const [isOpen, setIsOpen] = useState(false);
   const [showDayPicker, setShowDayPicker] = useState(false);
+  const [showCustomRange, setShowCustomRange] = useState(false);
 
   const monthKey = `${viewYear}-${String(viewMonth).padStart(2, '0')}`;
   const monthStart = `${monthKey}-01`;
@@ -77,15 +85,24 @@ export function ExpenseFilters({
 
   const resetFilters = () => {
     setShowDayPicker(false);
+    setShowCustomRange(false);
+    const today = format(new Date(), 'yyyy-MM-dd');
     onFiltersChange({
       categoryId: 'all',
       searchQuery: '',
       dateScopeFilter: 'today',
+      customRangeFrom: monthStart,
+      customRangeTo: today,
       sortBy: 'date',
       sortOrder: 'desc',
       includeSavings: true,
     });
   };
+
+  const customRangeLabel =
+    filters.dateScopeFilter === CUSTOM_RANGE_FILTER
+      ? `${format(parseISO(filters.customRangeFrom), 'MMM d, yyyy')} – ${format(parseISO(filters.customRangeTo), 'MMM d, yyyy')}`
+      : 'Custom range…';
 
   const categoryOptions: DropdownOption<CategoryId | 'all'>[] = [
     { value: 'all', label: 'All Categories', icon: <Layers className="h-4 w-4" /> },
@@ -99,6 +116,8 @@ export function ExpenseFilters({
   const dateScopeOptions: DropdownOption<string>[] = [
     { value: 'today', label: 'Today', icon: <Calendar className="h-4 w-4" /> },
     { value: 'month', label: 'This Month', icon: <Calendar className="h-4 w-4" /> },
+    { value: ALL_TIME_FILTER, label: 'All time', icon: <Calendar className="h-4 w-4" /> },
+    { value: CUSTOM_RANGE_FILTER, label: customRangeLabel, icon: <Calendar className="h-4 w-4" /> },
     ...daysWithExpenses.map((date) => ({
       value: date,
       label: format(parseISO(date), 'MMM d, yyyy'),
@@ -119,9 +138,7 @@ export function ExpenseFilters({
   const dateDropdownValue =
     showDayPicker || (isDateScopeDay(filters.dateScopeFilter) && !daysWithExpenses.includes(filters.dateScopeFilter))
       ? PICK_DAY_FILTER
-      : isDateScopeDay(filters.dateScopeFilter)
-        ? filters.dateScopeFilter
-        : filters.dateScopeFilter;
+      : filters.dateScopeFilter;
 
   const pickedDayValue = isDateScopeDay(filters.dateScopeFilter)
     ? filters.dateScopeFilter
@@ -185,12 +202,23 @@ export function ExpenseFilters({
             onChange={(value) => {
               if (value === PICK_DAY_FILTER) {
                 setShowDayPicker(true);
+                setShowCustomRange(false);
                 if (!isDateScopeDay(filters.dateScopeFilter)) {
                   updateFilter('dateScopeFilter', format(new Date(), 'yyyy-MM-dd'));
                 }
                 return;
               }
+              if (value === CUSTOM_RANGE_FILTER) {
+                setShowDayPicker(false);
+                setShowCustomRange(true);
+                onFiltersChange({
+                  ...filters,
+                  dateScopeFilter: CUSTOM_RANGE_FILTER,
+                });
+                return;
+              }
               setShowDayPicker(false);
+              setShowCustomRange(false);
               updateFilter('dateScopeFilter', value);
             }}
           />
@@ -230,6 +258,33 @@ export function ExpenseFilters({
             minDate={monthStart}
             maxDate={monthEnd}
           />
+        </div>
+      )}
+
+      {(showCustomRange || filters.dateScopeFilter === CUSTOM_RANGE_FILTER) && (
+        <div className="flex max-w-xl flex-col gap-3 sm:flex-row sm:items-end">
+          <div className="min-w-0 flex-1">
+            <p className="mb-1 text-xs font-medium text-surface-500 dark:text-surface-400">From</p>
+            <DatePickerInput
+              value={filters.customRangeFrom}
+              onChange={(date) => {
+                if (date) onFiltersChange({ ...filters, customRangeFrom: date, dateScopeFilter: CUSTOM_RANGE_FILTER });
+              }}
+              minDate="2000-01-01"
+              maxDate={filters.customRangeTo}
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="mb-1 text-xs font-medium text-surface-500 dark:text-surface-400">To</p>
+            <DatePickerInput
+              value={filters.customRangeTo}
+              onChange={(date) => {
+                if (date) onFiltersChange({ ...filters, customRangeTo: date, dateScopeFilter: CUSTOM_RANGE_FILTER });
+              }}
+              minDate={filters.customRangeFrom}
+              maxDate={format(new Date(), 'yyyy-MM-dd')}
+            />
+          </div>
         </div>
       )}
 
