@@ -1,5 +1,6 @@
 import { ChevronDown, LayoutGrid } from 'lucide-react';
 import { getCategoryById, type CategoryId } from '../../lib/categories';
+import { getCategoryCardTheme } from '../../lib/categoryCardThemes';
 import { CategoryIcon } from '../icons';
 import type { CategorySummary } from '../../types/expense';
 
@@ -33,6 +34,7 @@ export function InsightCategoryCards({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {byCategory.map((c) => {
           const cat = getCategoryById(c.categoryId);
+          const theme = getCategoryCardTheme(c.categoryId);
           const isOpen = selectedCategoryId === c.categoryId;
 
           return (
@@ -40,26 +42,22 @@ export function InsightCategoryCards({
               key={c.categoryId}
               type="button"
               onClick={() => onSelectCategory(isOpen ? null : c.categoryId)}
-              className={`group relative overflow-hidden rounded-2xl border bg-gradient-to-br p-[1px] text-left shadow-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-md dark:shadow-black/20 ${
-                isOpen
-                  ? 'border-accent/50 ring-2 ring-accent/30'
-                  : 'border-surface-200/80 dark:border-surface-700'
+              className={`group relative overflow-hidden rounded-2xl border bg-gradient-to-br p-[1px] text-left shadow-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-md dark:shadow-black/20 ${theme.border} ${
+                isOpen ? `ring-2 ${theme.ring} shadow-lg` : ''
               }`}
             >
-              <div className="relative rounded-[15px] bg-gradient-to-br from-white/90 via-white/80 to-surface-50/80 p-4 backdrop-blur-xl dark:from-surface-900/80 dark:via-surface-900/70 dark:to-surface-800/50">
-                <div className="pointer-events-none absolute -right-4 -top-4 h-20 w-20 rounded-full bg-teal-400/15 blur-2xl transition group-hover:scale-110" />
+              <div className={`relative rounded-[15px] bg-gradient-to-br p-4 backdrop-blur-xl ${theme.surface}`}>
+                <div className={`pointer-events-none absolute -right-4 -top-4 h-20 w-20 rounded-full blur-2xl transition group-hover:scale-110 ${theme.glow}`} />
                 <div className="relative flex items-start justify-between gap-2">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-500/10 ring-1 ring-teal-500/15 dark:bg-teal-400/10">
-                    <CategoryIcon name={cat.icon} className="h-4 w-4 text-teal-700 dark:text-teal-400" />
+                  <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl backdrop-blur-sm ${theme.iconWrap}`}>
+                    <CategoryIcon name={cat.icon} className={`h-4 w-4 ${theme.icon}`} />
                   </div>
                   <ChevronDown
-                    className={`h-4 w-4 shrink-0 text-surface-400 transition-transform duration-300 ${isOpen ? 'rotate-180 text-accent' : ''}`}
+                    className={`h-4 w-4 shrink-0 transition-transform duration-300 ${theme.icon} ${isOpen ? 'rotate-180 opacity-100' : 'text-surface-400 opacity-70'}`}
                     aria-hidden
                   />
                 </div>
-                <p className="relative mt-3 text-[11px] font-semibold uppercase tracking-wider text-teal-800/70 dark:text-teal-300/80">
-                  {cat.label}
-                </p>
+                <p className={`relative mt-3 text-[11px] font-semibold uppercase tracking-wider ${theme.title}`}>{cat.label}</p>
                 <p className="relative mt-1.5 font-display text-lg font-bold text-surface-900 dark:text-white">
                   {formatCurrency(c.total)}
                 </p>

@@ -14,19 +14,16 @@ import type { TooltipProps } from 'recharts';
 import { getCategoryById, type CategoryId } from '../../lib/categories';
 import type { IncomeSourceSummary } from '../../lib/insights';
 import type { CategorySummary } from '../../types/expense';
+import {
+  breakdownChartHeight,
+  collapseBreakdownForChart,
+  truncateAxisLabel,
+  type BreakdownBarRow,
+} from './breakdownChartUtils';
 
 export type InsightCardDrillId = 'spent' | 'earned';
 
 export type InsightDrillState = { type: 'spent' } | { type: 'earned' };
-
-interface ChartRow {
-  key: string;
-  name: string;
-  total: number;
-  count: number;
-  percentage: number;
-  fill: string;
-}
 
 const SPEND_FILLS = ['#e11d48', '#f43f5e', '#fb7185', '#fda4af', '#fecdd3'];
 const EARN_FILLS = ['#059669', '#10b981', '#34d399', '#6ee7b7', '#a7f3d0'];
@@ -37,7 +34,7 @@ function BreakdownTooltip({
   formatCurrency,
 }: TooltipProps<number, string> & { formatCurrency: (n: number) => string }) {
   if (!active || !payload?.length) return null;
-  const row = payload[0]?.payload as ChartRow | undefined;
+  const row = payload[0]?.payload as BreakdownBarRow | undefined;
   if (!row) return null;
 
   return (
@@ -70,7 +67,7 @@ export function InsightBreakdownPanel({
 }: InsightBreakdownPanelProps) {
   const isSpending = drill.type === 'spent';
 
-  const chartData: ChartRow[] = useMemo(() => {
+  const allRows: BreakdownBarRow[] = useMemo(() => {
     if (isSpending) {
       return byCategory.map((c, i) => ({
         key: c.categoryId,
@@ -91,7 +88,12 @@ export function InsightBreakdownPanel({
     }));
   }, [isSpending, byCategory, byIncomeSource]);
 
-  const chartHeight = Math.min(Math.max(chartData.length * 40 + 48, 160), 520);
+  const chartData = useMemo(() => collapseBreakdownForChart(allRows), [allRows]);
+  const chartHeight = breakdownChartHeight(chartData.length);
+  const chartNote =
+    allRows.length > chartData.length
+      ? `Chart shows top ${chartData.length - 1} groups; list below has all ${allRows.length}.`
+      : null;
   const title = isSpending ? 'Spending by category' : 'Income by source';
   const subtitle = isSpending
     ? 'Living expenses summed for the range (excludes savings & investments).'
@@ -119,6 +121,7 @@ export function InsightBreakdownPanel({
     >
       <PanelHeader title={title} rangeLabel={rangeLabel} onClose={onClose} accent={accent} />
       <p className="px-4 pb-3 text-xs text-surface-500 dark:text-surface-400">{subtitle}</p>
+      {chartNote && <p className="px-4 pb-2 text-xs text-surface-400">{chartNote}</p>}
       <div className="px-2 pb-4 sm:px-4" style={{ height: chartHeight }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
@@ -136,9 +139,10 @@ export function InsightBreakdownPanel({
             <YAxis
               type="category"
               dataKey="name"
-              width={120}
+              width={148}
               tick={{ fontSize: 11, fill: '#57534e' }}
               interval={0}
+              tickFormatter={(v) => truncateAxisLabel(String(v))}
             />
             <Tooltip content={<BreakdownTooltip formatCurrency={formatCurrency} />} cursor={{ fill: 'rgba(0,0,0,0.04)' }} />
             <Bar dataKey="total" radius={[0, 6, 6, 0]} maxBarSize={28} animationDuration={550} animationEasing="ease-out">
@@ -149,20 +153,27 @@ export function InsightBreakdownPanel({
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <ul className="border-t border-surface-200/80 px-4 py-3 dark:border-surface-800">
-        {chartData.slice(0, 10).map((row) => (
-          <li key={row.key} className="flex items-center justify-between gap-3 py-1.5 text-sm">
-            <span className="truncate text-surface-700 dark:text-surface-300">{row.name}</span>
-            <span className="shrink-0 font-medium text-surface-900 dark:text-white">
-              {formatCurrency(row.total)}
-              <span className="ml-2 text-xs font-normal text-surface-500">{row.percentage.toFixed(0)}%</span>
-            </span>
-          </li>
-        ))}
-        {chartData.length > 10 && (
-          <li className="pt-1 text-xs text-surface-500">+ {chartData.length - 10} more in chart above</li>
-        )}
-      </ul>
+      <div className="border-t border-surface-200/80 dark:border-surface-800">
+        <p className="px-4 pb-2 pt-3 text-xs font-semibold uppercase tracking-wide text-surface-500">
+          All groups ({allRows.length})
+        </p>
+        <ul className="max-h-72 overflow-y-auto px-4 pb-3 sm:max-h-80">
+          {allRows.map((row) => (
+            <li
+              key={row.key}
+              className="flex items-center justify-between gap-3 border-b border-surface-100 py-2 text-sm last:border-0 dark:border-surface-800"
+            >
+              <span className="min-w-0 truncate text-surface-700 dark:text-surface-300" title={row.name}>
+                {row.name}
+              </span>
+              <span className="shrink-0 font-medium text-surface-900 dark:text-white">
+                {formatCurrency(row.total)}
+                <span className="ml-2 text-xs font-normal text-surface-500">{row.percentage.toFixed(0)}%</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }

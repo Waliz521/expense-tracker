@@ -5,11 +5,67 @@ import type { CategoryId } from './categories';
 
 export const EMPTY_NOTE_LABEL = 'No description';
 
-/** Categories that use stricter note grouping (min shared words, food stopwords). */
+/** Categories that group by restaurant / venue (leading words in the note). */
 export const FOOD_NOTE_GROUPING_CATEGORIES: CategoryId[] = ['food_dining'];
 
 const FOOD_EXTRA_STOP_WORDS = new Set(['chicken']);
-const FOOD_MIN_SHARED_TOKENS = 3;
+
+/** Second word is usually a dish — not part of the venue name. */
+const FOOD_DISH_WORDS = new Set([
+  'anda',
+  'bun',
+  'burger',
+  'combo',
+  'deal',
+  'family',
+  'fries',
+  'large',
+  'meal',
+  'medium',
+  'peach',
+  'piece',
+  'pizza',
+  'regular',
+  'rice',
+  'roll',
+  'second',
+  'shawarma',
+  'small',
+  'wrap',
+  'zinger',
+  'platter',
+  'bucket',
+  'broast',
+  'karahi',
+  'biryani',
+  'tikka',
+  'boti',
+  'seekh',
+  'paratha',
+  'naan',
+  'chai',
+  'coffee',
+  'latte',
+  'shake',
+  'juice',
+  'salad',
+  'pasta',
+  'steak',
+  'wings',
+  'nuggets',
+  'sandwich',
+  'bbq',
+  'grill',
+  'extra',
+  'double',
+  'triple',
+  'single',
+  'half',
+  'full',
+  'order',
+  'delivery',
+  'takeaway',
+]);
 
 const STOP_WORDS = new Set([
   'a',
@@ -75,7 +131,7 @@ function tokenize(note: string, extraStopWords?: Set<string>): string[] {
     if (extraStopWords?.has(t)) return false;
     return true;
   });
-  return [...new Set(tokens)];
+  return tokens;
 }
 
 function tokenizeFood(note: string): string[] {
@@ -84,6 +140,73 @@ function tokenizeFood(note: string): string[] {
 
 function isFoodGroupingCategory(categoryId: CategoryId): boolean {
   return FOOD_NOTE_GROUPING_CATEGORIES.includes(categoryId);
+}
+
+function extractFoodHead(note: string): string {
+  const trimmed = note.trim();
+  const segment = trimmed.split(/\s*[-–—|:|,]\s*/)[0]?.trim();
+  return segment || trimmed;
+}
+
+/** Group key: restaurant / chain (leading word or two), not random dish words. */
+function foodVenueGroupKey(note: string): string {
+  const tokens = tokenizeFood(extractFoodHead(note));
+  if (tokens.length === 0) {
+    const k = noteGroupKey(note);
+    return k === '' ? '__empty__' : `__note__${k}`;
+  }
+  if (tokens.length === 1) {
+    return `__single__${tokens[0]}`;
+  }
+  if (tokens.length >= 2 && !FOOD_DISH_WORDS.has(tokens[1])) {
+    return `${tokens[0]} ${tokens[1]}`;
+  }
+  return tokens[0];
+}
+
+function titleCaseToken(token: string): string {
+  if (!token) return token;
+  return token.charAt(0).toUpperCase() + token.slice(1);
+}
+
+function venueKeyToShortLabel(venueKey: string): string {
+  if (venueKey.startsWith('__single__')) {
+    return titleCaseToken(venueKey.slice('__single__'.length));
+  }
+  if (venueKey.startsWith('__note__')) {
+    const raw = venueKey.slice('__note__'.length);
+    return raw.length > 48 ? `${raw.slice(0, 45)}…` : raw;
+  }
+  if (venueKey === '__empty__') return EMPTY_NOTE_LABEL;
+  return venueKey.split(' ').map(titleCaseToken).join(' ');
+}
+
+/** 2–3 word label from notes in the group (restaurant + context, not one random dish word). */
+function labelForFoodGroup(members: { note: string; amount: number }[], venueKey: string): string {
+  const prefixTotals = new Map<string, number>();
+
+  for (const m of members) {
+    const tokens = tokenizeFood(extractFoodHead(m.note));
+    if (tokens.length >= 2) {
+      const len = Math.min(3, tokens.length);
+      const prefix = tokens.slice(0, len).map(titleCaseToken).join(' ');
+      prefixTotals.set(prefix, (prefixTotals.get(prefix) ?? 0) + m.amount);
+    }
+  }
+
+  if (prefixTotals.size > 0) {
+    let best = '';
+    let bestSum = -1;
+    for (const [prefix, sum] of prefixTotals) {
+      if (sum > bestSum) {
+        bestSum = sum;
+        best = prefix;
+      }
+    }
+    return best;
+  }
+
+  return venueKeyToShortLabel(venueKey);
 }
 
 class UnionFind {
@@ -103,20 +226,6 @@ class UnionFind {
     const rb = this.find(b);
     if (ra !== rb) this.parent[rb] = ra;
   }
-}
-
-function countSharedTokens(a: string[], b: string[]): number {
-  const setB = new Set(b);
-  let n = 0;
-  for (const t of a) {
-    if (setB.has(t)) n += 1;
-  }
-  return n;
-}
-
-function titleCaseToken(token: string): string {
-  if (!token) return token;
-  return token.charAt(0).toUpperCase() + token.slice(1);
 }
 
 function labelForGroup(
@@ -167,32 +276,35 @@ function unionBySharedToken(rows: ExpenseEntry[], uf: UnionFind, tokenizeFn: (no
   }
 }
 
-function unionByMinSharedTokens(
+function buildFoodVenueBreakdown(
   rows: ExpenseEntry[],
-  uf: UnionFind,
-  tokenizeFn: (note: string) => string[],
-  minShared: number
-): void {
-  const tokenSets = rows.map((r) => tokenizeFn(r.note));
+  cv: (e: ExpenseEntry) => number,
+  categoryTotal: number
+): NoteGroupSummary[] {
+  const map = new Map<string, { members: { note: string; amount: number }[]; total: number; count: number }>();
 
-  for (let i = 0; i < rows.length; i++) {
-    if (tokenSets[i].length === 0) continue;
-    for (let j = i + 1; j < rows.length; j++) {
-      if (tokenSets[j].length === 0) continue;
-      if (countSharedTokens(tokenSets[i], tokenSets[j]) >= minShared) {
-        uf.union(i, j);
-      }
-    }
+  for (const row of rows) {
+    const venueKey = foodVenueGroupKey(row.note);
+    const amount = cv(row);
+    const cur = map.get(venueKey) ?? { members: [], total: 0, count: 0 };
+    cur.members.push({ note: row.note, amount });
+    cur.total += amount;
+    cur.count += 1;
+    map.set(venueKey, cur);
   }
 
-  const emptyOwner = new Map<string, number>();
-  for (let i = 0; i < rows.length; i++) {
-    if (tokenSets[i].length > 0) continue;
-    const emptyKey = noteGroupKey(rows[i].note);
-    const prev = emptyOwner.get(emptyKey);
-    if (prev !== undefined) uf.union(i, prev);
-    else emptyOwner.set(emptyKey, i);
-  }
+  return Array.from(map.entries())
+    .map(([venueKey, { members, total, count }]) => {
+      const label = labelForFoodGroup(members, venueKey);
+      return {
+        key: venueKey.replace(/\s+/g, '-'),
+        label,
+        total,
+        count,
+        percentage: categoryTotal > 0 ? (total / categoryTotal) * 100 : 0,
+      };
+    })
+    .sort((a, b) => b.total - a.total);
 }
 
 export interface NoteGroupSummary {
@@ -213,15 +325,13 @@ export function buildNoteBreakdownForCategory(
   const categoryTotal = rows.reduce((s, e) => s + cv(e), 0);
   if (rows.length === 0) return [];
 
-  const foodMode = isFoodGroupingCategory(categoryId);
-  const tokenizeFn = foodMode ? tokenizeFood : tokenize;
-
-  const uf = new UnionFind(rows.length);
-  if (foodMode) {
-    unionByMinSharedTokens(rows, uf, tokenizeFn, FOOD_MIN_SHARED_TOKENS);
-  } else {
-    unionBySharedToken(rows, uf, tokenizeFn);
+  if (isFoodGroupingCategory(categoryId)) {
+    return buildFoodVenueBreakdown(rows, cv, categoryTotal);
   }
+
+  const tokenizeFn = tokenize;
+  const uf = new UnionFind(rows.length);
+  unionBySharedToken(rows, uf, tokenizeFn);
 
   const groups = new Map<number, { members: { note: string; amount: number }[]; total: number; count: number }>();
   for (let i = 0; i < rows.length; i++) {

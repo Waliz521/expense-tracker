@@ -15,17 +15,13 @@ import { getCategoryById, isWealthCategory, type CategoryId } from '../../lib/ca
 import type { ExpenseEntry } from '../../lib/db';
 import { buildNoteBreakdownForCategory, FOOD_NOTE_GROUPING_CATEGORIES } from '../../lib/noteGrouping';
 import type { ConvertFn } from '../../lib/exchangeRates';
-
-const NOTE_FILLS = ['#d97706', '#f59e0b', '#fbbf24', '#fcd34d', '#fde68a'];
-
-interface ChartRow {
-  key: string;
-  name: string;
-  total: number;
-  count: number;
-  percentage: number;
-  fill: string;
-}
+import { getCategoryCardTheme } from '../../lib/categoryCardThemes';
+import {
+  breakdownChartHeight,
+  collapseBreakdownForChart,
+  truncateAxisLabel,
+  type BreakdownBarRow,
+} from './breakdownChartUtils';
 
 function BreakdownTooltip({
   active,
@@ -33,7 +29,7 @@ function BreakdownTooltip({
   formatCurrency,
 }: TooltipProps<number, string> & { formatCurrency: (n: number) => string }) {
   if (!active || !payload?.length) return null;
-  const row = payload[0]?.payload as ChartRow | undefined;
+  const row = payload[0]?.payload as BreakdownBarRow | undefined;
   if (!row) return null;
 
   return (
@@ -64,35 +60,45 @@ export function CategoryNoteBreakdownPanel({
   expenses,
   onClose,
 }: CategoryNoteBreakdownPanelProps) {
+  const theme = getCategoryCardTheme(categoryId);
+
   const livingExpenses = useMemo(
     () => expenses.filter((e) => !isWealthCategory(e.categoryId)),
     [expenses]
   );
 
-  const chartData: ChartRow[] = useMemo(() => {
+  const allRows: BreakdownBarRow[] = useMemo(() => {
     const notes = buildNoteBreakdownForCategory(livingExpenses, categoryId, convert);
     return notes.map((n, i) => ({
-      key: n.key,
+      key: `${n.key}-${i}`,
       name: n.label,
       total: n.total,
       count: n.count,
       percentage: n.percentage,
-      fill: NOTE_FILLS[i % NOTE_FILLS.length],
+      fill: theme.chartFills[i % theme.chartFills.length],
     }));
-  }, [livingExpenses, categoryId, convert]);
+  }, [livingExpenses, categoryId, convert, theme.chartFills]);
 
+  const chartData = useMemo(
+    () => collapseBreakdownForChart(allRows, undefined, theme.chartOtherFill),
+    [allRows, theme.chartOtherFill]
+  );
+  const chartHeight = breakdownChartHeight(chartData.length);
   const catLabel = getCategoryById(categoryId).label;
-  const chartHeight = Math.min(Math.max(chartData.length * 40 + 48, 160), 520);
+  const chartNote =
+    allRows.length > chartData.length
+      ? `Chart shows top ${chartData.length - 1} groups; scroll the list for all ${allRows.length}.`
+      : null;
 
   return (
     <div
-      className="animate-fade-in overflow-hidden rounded-2xl border border-amber-200/60 bg-gradient-to-br from-amber-50/90 via-white/80 to-white/70 shadow-sm backdrop-blur-xl dark:border-amber-500/25 dark:from-amber-950/40 dark:via-surface-900/50 dark:to-surface-900/30"
+      className={`animate-fade-in overflow-hidden rounded-2xl border bg-gradient-to-br shadow-sm backdrop-blur-xl ${theme.border} ${theme.panelSurface}`}
       role="region"
       aria-label={`${catLabel} breakdown`}
     >
-      <div className="flex items-start justify-between gap-3 border-b border-amber-200/50 px-4 py-3 dark:border-amber-500/20">
+      <div className={`flex items-start justify-between gap-3 border-b px-4 py-3 ${theme.panelHeaderBorder}`}>
         <div>
-          <h3 className="font-display text-base font-bold text-amber-900 dark:text-amber-200">{catLabel}</h3>
+          <h3 className={`font-display text-base font-bold ${theme.headerTitle}`}>{catLabel}</h3>
           <p className="mt-0.5 text-xs text-surface-500">{rangeLabel}</p>
         </div>
         <button
@@ -104,13 +110,14 @@ export function CategoryNoteBreakdownPanel({
           <X className="h-4 w-4" />
         </button>
       </div>
-      <p className="px-4 pb-3 pt-2 text-xs text-surface-500 dark:text-surface-400">
+      <p className="px-4 pb-1 pt-2 text-xs text-surface-500 dark:text-surface-400">
         {FOOD_NOTE_GROUPING_CATEGORIES.includes(categoryId)
-          ? 'Food notes merge only when at least 3 words match; “chicken” is ignored for grouping.'
+          ? 'Food totals group by place: start notes with the restaurant name, then what you ordered (e.g. “Cheezious zinger”). “Chicken” is ignored when reading words.'
           : 'Totals grouped when notes share the same word (e.g. all entries mentioning Cursor).'}
       </p>
+      {chartNote && <p className="px-4 pb-2 text-xs text-surface-400">{chartNote}</p>}
 
-      {chartData.length === 0 ? (
+      {allRows.length === 0 ? (
         <p className="px-4 pb-6 text-sm text-surface-500">No expenses in this category for this range.</p>
       ) : (
         <>
@@ -119,8 +126,8 @@ export function CategoryNoteBreakdownPanel({
               <BarChart
                 data={chartData}
                 layout="vertical"
-                margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
-                barCategoryGap="20%"
+                margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
+                barCategoryGap="24%"
               >
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} className="stroke-surface-200 dark:stroke-surface-700" />
                 <XAxis
@@ -131,12 +138,13 @@ export function CategoryNoteBreakdownPanel({
                 <YAxis
                   type="category"
                   dataKey="name"
-                  width={120}
+                  width={148}
                   tick={{ fontSize: 11, fill: '#57534e' }}
                   interval={0}
+                  tickFormatter={(v) => truncateAxisLabel(String(v))}
                 />
                 <Tooltip content={<BreakdownTooltip formatCurrency={formatCurrency} />} cursor={{ fill: 'rgba(0,0,0,0.04)' }} />
-                <Bar dataKey="total" radius={[0, 6, 6, 0]} maxBarSize={28} animationDuration={550} animationEasing="ease-out">
+                <Bar dataKey="total" radius={[0, 6, 6, 0]} maxBarSize={26} animationDuration={550} animationEasing="ease-out">
                   {chartData.map((entry) => (
                     <Cell key={entry.key} fill={entry.fill} />
                   ))}
@@ -144,17 +152,24 @@ export function CategoryNoteBreakdownPanel({
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <ul className="border-t border-amber-200/50 px-4 py-3 dark:border-amber-500/20">
-            {chartData.map((row) => (
-              <li key={row.key} className="flex items-center justify-between gap-3 py-1.5 text-sm">
-                <span className="truncate text-surface-700 dark:text-surface-300">{row.name}</span>
-                <span className="shrink-0 font-medium text-surface-900 dark:text-white">
-                  {formatCurrency(row.total)}
-                  <span className="ml-2 text-xs font-normal text-surface-500">{row.percentage.toFixed(0)}%</span>
-                </span>
-              </li>
-            ))}
-          </ul>
+          <div className={`border-t ${theme.panelSectionBorder}`}>
+            <p className="px-4 pb-2 pt-3 text-xs font-semibold uppercase tracking-wide text-surface-500">
+              All groups ({allRows.length})
+            </p>
+            <ul className="max-h-72 overflow-y-auto px-4 pb-3 sm:max-h-80">
+              {allRows.map((row) => (
+                <li key={row.key} className="flex items-center justify-between gap-3 border-b border-surface-100 py-2 text-sm last:border-0 dark:border-surface-800">
+                  <span className="min-w-0 truncate text-surface-700 dark:text-surface-300" title={row.name}>
+                    {row.name}
+                  </span>
+                  <span className="shrink-0 font-medium text-surface-900 dark:text-white">
+                    {formatCurrency(row.total)}
+                    <span className="ml-2 text-xs font-normal text-surface-500">{row.percentage.toFixed(0)}%</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </>
       )}
     </div>
