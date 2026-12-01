@@ -52,6 +52,18 @@ export function useExpenses(year: number, month: number) {
     [load]
   );
 
+  const bulkUpdateExpenses = useCallback(
+    async (
+      ids: string[],
+      updates: Partial<Pick<ExpenseEntry, 'categoryId' | 'paidFromSavings' | 'excludeFromDailyChart'>>
+    ) => {
+      if (ids.length === 0) return;
+      await Promise.all(ids.map((id) => dbUpdate(id, updates)));
+      await load();
+    },
+    [load]
+  );
+
   const deleteExpense = useCallback(
     async (id: string) => {
       await dbDelete(id);
@@ -60,7 +72,25 @@ export function useExpenses(year: number, month: number) {
     []
   );
 
-  return { expenses, loading, addExpense, updateExpense, deleteExpense, refresh: load };
+  const bulkDeleteExpenses = useCallback(
+    async (ids: string[]) => {
+      if (ids.length === 0) return;
+      await Promise.all(ids.map((id) => dbDelete(id)));
+      setExpenses((prev) => prev.filter((e) => !ids.includes(e.id)));
+    },
+    []
+  );
+
+  return {
+    expenses,
+    loading,
+    addExpense,
+    updateExpense,
+    bulkUpdateExpenses,
+    deleteExpense,
+    bulkDeleteExpenses,
+    refresh: load,
+  };
 }
 
 export function useMonthRange() {

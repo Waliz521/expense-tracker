@@ -33,7 +33,16 @@ export default function HomePage() {
   const { formatCurrency, formatEntry, convertToDisplay, currency } = useCurrency();
   const auth = useAuthOptional();
   const { year, month, setMonth } = useMonthRange();
-  const { expenses, loading, addExpense, updateExpense, deleteExpense, refresh } = useExpenses(year, month);
+  const {
+    expenses,
+    loading,
+    addExpense,
+    updateExpense,
+    bulkUpdateExpenses,
+    deleteExpense,
+    bulkDeleteExpenses,
+    refresh,
+  } = useExpenses(year, month);
   const { income, loading: incomeLoading, addIncome, updateIncome, deleteIncome, refresh: refreshIncome } = useIncome(year, month);
   const { total, savings, investments, byCategory, daily } = useMonthSummary(expenses, convertToDisplay);
   const { total: incomeTotal } = useIncomeSummary(income, convertToDisplay);
@@ -377,6 +386,27 @@ export default function HomePage() {
     [deleteExpense, usesRangeExpenses, loadRangeExpenses]
   );
 
+  const handleBulkEditExpenses = useCallback(
+    async (
+      ids: string[],
+      updates: Partial<Pick<(typeof expenses)[number], 'categoryId' | 'paidFromSavings' | 'excludeFromDailyChart'>>
+    ) => {
+      await bulkUpdateExpenses(ids, updates);
+      if (usesRangeExpenses) await loadRangeExpenses();
+      await refreshSavingsPool();
+    },
+    [bulkUpdateExpenses, usesRangeExpenses, loadRangeExpenses, refreshSavingsPool]
+  );
+
+  const handleBulkDeleteExpenses = useCallback(
+    async (ids: string[]) => {
+      await bulkDeleteExpenses(ids);
+      if (usesRangeExpenses) await loadRangeExpenses();
+      await refreshSavingsPool();
+    },
+    [bulkDeleteExpenses, usesRangeExpenses, loadRangeExpenses, refreshSavingsPool]
+  );
+
   const requireAuth = isSupabaseConfigured && auth && !auth.user && !auth.loading;
   if (requireAuth) return <AuthScreen />;
   if (auth?.loading) {
@@ -529,7 +559,9 @@ export default function HomePage() {
                 <ExpenseList
                   expenses={filteredExpenses}
                   onEdit={handleUpdateExpense}
+                  onBulkEdit={handleBulkEditExpenses}
                   onDelete={handleDeleteExpense}
+                  onBulkDelete={handleBulkDeleteExpenses}
                   formatEntry={formatEntry}
                   sortBy={filters.sortBy}
                   sortOrder={filters.sortOrder}

@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import { Trash2, Pencil } from 'lucide-react';
-import { getCategoryById } from '../lib/categories';
+import { Trash2, Pencil, X, Layers } from 'lucide-react';
+import { getCategoryById, getCategoriesByGroup, isWealthCategory, type CategoryId } from '../lib/categories';
 import { isSavingsWithdrawal } from '../lib/savings';
 import { getEntryCurrency } from '../lib/currency';
 import { CategoryIcon } from './icons';
@@ -17,13 +17,18 @@ interface ExpenseListProps {
     updates: {
       date: string;
       amount: number;
-      categoryId: import('../lib/categories').CategoryId;
+      categoryId: CategoryId;
       note: string;
       paidFromSavings?: boolean;
       excludeFromDailyChart?: boolean;
     }
   ) => Promise<void>;
+  onBulkEdit: (
+    ids: string[],
+    updates: Partial<Pick<ExpenseEntry, 'categoryId' | 'paidFromSavings' | 'excludeFromDailyChart'>>
+  ) => Promise<void>;
   onDelete: (id: string) => void | Promise<void>;
+  onBulkDelete: (ids: string[]) => Promise<void>;
   formatEntry: (amount: number, fromCurrency?: string) => string;
   sortBy: ExpenseFilters['sortBy'];
   sortOrder: ExpenseFilters['sortOrder'];
@@ -33,7 +38,9 @@ interface ExpenseListProps {
 export function ExpenseList({
   expenses,
   onEdit,
+  onBulkEdit,
   onDelete,
+  onBulkDelete,
   formatEntry,
   sortBy,
   sortOrder,
@@ -42,6 +49,46 @@ export function ExpenseList({
   const [editing, setEditing] = useState<ExpenseEntry | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ExpenseEntry | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [showBulkCategory, setShowBulkCategory] = useState(false);
+  const [pendingBulkDelete, setPendingBulkDelete] = useState(false);
+
+  const expenseIds = useMemo(() => expenses.map((e) => e.id), [expenses]);
+
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      const next = new Set([...prev].filter((id) => expenseIds.includes(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [expenseIds]);
+
+  const allVisibleSelected = expenses.length > 0 && expenses.every((e) => selectedIds.has(e.id));
+  const someSelected = selectedIds.size > 0;
+  const selectedCount = selectedIds.size;
+
+  function toggleOne(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAllVisible() {
+    if (allVisibleSelected) {
+      setSelectedIds(new Set());
+      return;
+    }
+    setSelectedIds(new Set(expenseIds));
+  }
+
+  function clearSelection() {
+    setSelectedIds(new Set());
+    setShowBulkCategory(false);
+    setPendingBulkDelete(false);
+  }
 
   async function confirmDelete() {
     if (!pendingDelete) return;
@@ -53,6 +100,46 @@ export function ExpenseList({
       setDeleting(false);
     }
   }
+
+  async function applyBulkCategory(categoryId: CategoryId) {
+    const ids = [...selectedIds];
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const updates: Partial<Pick<ExpenseEntry, 'categoryId' | 'paidFromSavings'>> = { categoryId };
+      if (isWealthCategory(categoryId)) updates.paidFromSavings = false;
+      await onBulkEdit(ids, updates);
+      clearSelection();
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function applyBulkFlag(field: 'paidFromSavings' | 'excludeFromDailyChart', value: boolean) {
+    const ids = [...selectedIds];
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    try {
+      await onBulkEdit(ids, { [field]: value });
+      clearSelection();
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function confirmBulkDelete() {
+    const ids = [...selectedIds];
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    try {
+      await onBulkDelete(ids);
+      clearSelection();
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  const categoryGroups = getCategoriesByGroup();
 
   if (expenses.length === 0) {
     return (
@@ -66,10 +153,102 @@ export function ExpenseList({
 
   return (
     <div className="rounded-2xl border border-surface-200 bg-white shadow-sm dark:border-surface-800 dark:bg-surface-900 overflow-hidden">
+      {someSelected && (
+        <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-accent/20 bg-accent/5 px-3 py-2.5 dark:bg-accent/10 sm:px-4">
+          <span className="mr-1 text-sm font-semibold text-surface-800 dark:text-surface-200">
+            {selectedCount} selected
+          </span>
+          <button
+            type="button"
+            disabled={bulkBusy}
+            onClick={() => {
+              setPendingBulkDelete(false);
+              setShowBulkCategory((v) => !v);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-surface-200 bg-white px-3 py-1.5 text-xs font-medium text-surface-700 transition hover:bg-surface-50 disabled:opacity-50 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-300"
+          >
+            <Layers className="h-3.5 w-3.5" />
+            Change category
+          </button>
+          <button
+            type="button"
+            disabled={bulkBusy}
+            onClick={() => void applyBulkFlag('paidFromSavings', true)}
+            className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800 transition hover:bg-amber-100 disabled:opacity-50 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-300"
+          >
+            Mark from savings
+          </button>
+          <button
+            type="button"
+            disabled={bulkBusy}
+            onClick={() => void applyBulkFlag('paidFromSavings', false)}
+            className="rounded-lg border border-surface-200 bg-white px-3 py-1.5 text-xs font-medium text-surface-700 transition hover:bg-surface-50 disabled:opacity-50 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-300"
+          >
+            Clear from savings
+          </button>
+          <button
+            type="button"
+            disabled={bulkBusy}
+            onClick={() => {
+              setShowBulkCategory(false);
+              setPendingBulkDelete(true);
+            }}
+            className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 transition hover:bg-red-100 disabled:opacity-50 dark:border-red-900/40 dark:bg-red-900/20 dark:text-red-300"
+          >
+            Delete
+          </button>
+          <button
+            type="button"
+            disabled={bulkBusy}
+            onClick={clearSelection}
+            className="ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-surface-500 hover:text-surface-800 dark:hover:text-surface-200"
+          >
+            <X className="h-3.5 w-3.5" />
+            Clear
+          </button>
+        </div>
+      )}
+
+      {showBulkCategory && someSelected && (
+        <div className="max-h-56 overflow-y-auto border-b border-surface-200 bg-surface-50 px-3 py-3 dark:border-surface-800 dark:bg-surface-800/60 sm:px-4">
+          <p className="mb-2 text-xs font-medium text-surface-500">Apply category to {selectedCount} expense{selectedCount === 1 ? '' : 's'}</p>
+          <div className="space-y-3">
+            {Object.entries(categoryGroups).map(([group, cats]) => (
+              <div key={group}>
+                <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-surface-400">{group}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {cats.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={() => void applyBulkCategory(cat.id)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-surface-200 bg-white px-2.5 py-1.5 text-xs font-medium text-surface-700 transition hover:border-accent/40 hover:bg-accent/5 disabled:opacity-50 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-300"
+                    >
+                      <CategoryIcon name={cat.icon} className="h-3.5 w-3.5 text-accent" />
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[400px] text-left text-sm">
+        <table className="w-full min-w-[440px] text-left text-sm">
           <thead>
             <tr className="border-b border-surface-200 bg-surface-50 dark:border-surface-800 dark:bg-surface-800">
+              <th className="w-10 px-3 py-3 sm:px-4">
+                <input
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  onChange={toggleAllVisible}
+                  className="h-4 w-4 rounded border-surface-300 text-accent focus:ring-accent"
+                  aria-label="Select all visible expenses"
+                />
+              </th>
               <TableSortHeader
                 label="Date"
                 column="date"
@@ -105,11 +284,25 @@ export function ExpenseList({
           <tbody>
             {expenses.map((e) => {
               const cat = getCategoryById(e.categoryId);
+              const isSelected = selectedIds.has(e.id);
               return (
                 <tr
                   key={e.id}
-                  className="border-b border-surface-100 transition hover:bg-surface-50 dark:border-surface-800 dark:hover:bg-surface-800/50"
+                  className={`border-b border-surface-100 transition dark:border-surface-800 ${
+                    isSelected
+                      ? 'bg-accent/5 dark:bg-accent/10'
+                      : 'hover:bg-surface-50 dark:hover:bg-surface-800/50'
+                  }`}
                 >
+                  <td className="px-3 py-3 sm:px-4">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleOne(e.id)}
+                      className="h-4 w-4 rounded border-surface-300 text-accent focus:ring-accent"
+                      aria-label={`Select expense ${e.note || cat.label}`}
+                    />
+                  </td>
                   <td className="px-4 py-3 text-surface-700 dark:text-surface-300">
                     {format(new Date(e.date), 'MMM d, yyyy')}
                   </td>
@@ -220,6 +413,44 @@ export function ExpenseList({
                 type="button"
                 disabled={deleting}
                 onClick={() => setPendingDelete(null)}
+                className="rounded-xl border border-surface-200 bg-white px-5 py-2.5 font-medium text-surface-700 hover:bg-surface-50 dark:border-surface-800 dark:bg-surface-800 dark:text-surface-300 dark:hover:bg-surface-700"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {pendingBulkDelete && someSelected && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/50" onClick={() => !bulkBusy && setPendingBulkDelete(false)} aria-hidden />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bulk-delete-title"
+            className="relative w-full max-w-md animate-slide-up rounded-2xl border border-surface-200 bg-white shadow-2xl dark:border-surface-800 dark:bg-surface-900"
+          >
+            <div className="border-b border-surface-200 px-5 py-4 dark:border-surface-800">
+              <h3 id="bulk-delete-title" className="font-display text-lg font-bold text-surface-900 dark:text-white">
+                Delete {selectedCount} expense{selectedCount === 1 ? '' : 's'}?
+              </h3>
+              <p className="mt-2 text-sm text-surface-600 dark:text-surface-400">
+                This cannot be undone. All selected rows will be removed.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3 px-5 py-4">
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => void confirmBulkDelete()}
+                className="rounded-xl bg-red-600 px-5 py-2.5 font-semibold text-white shadow-lg shadow-red-600/25 transition hover:bg-red-700 disabled:opacity-50"
+              >
+                {bulkBusy ? 'Deleting…' : `Yes, delete ${selectedCount}`}
+              </button>
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => setPendingBulkDelete(false)}
                 className="rounded-xl border border-surface-200 bg-white px-5 py-2.5 font-medium text-surface-700 hover:bg-surface-50 dark:border-surface-800 dark:bg-surface-800 dark:text-surface-300 dark:hover:bg-surface-700"
               >
                 Cancel

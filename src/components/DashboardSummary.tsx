@@ -1,10 +1,12 @@
 import { useState } from 'react';
+import { format } from 'date-fns';
 import { TrendingUp, Layers, PiggyBank, ChevronDown, X } from 'lucide-react';
 import type { CategorySummary } from '../types/expense';
 import { getCategoryById } from '../lib/categories';
 import { CategoryIcon } from './icons';
 import { useCurrency } from '../context/CurrencyContext';
-import { useYearWealth, type WealthKind } from '../hooks/useYearSavings';
+import { useYearWealth, type MonthlyWealthTotal, type WealthKind } from '../hooks/useYearSavings';
+import { INVESTMENT_HOLDINGS } from '../lib/investmentHoldings';
 
 interface DashboardSummaryProps {
   year: number;
@@ -17,6 +19,81 @@ interface DashboardSummaryProps {
   savingsPoolLoading?: boolean;
   carriedOver?: number;
   formatCurrency: (n: number) => string;
+}
+
+function formatCompactAmount(n: number): string {
+  const sign = n < 0 ? '-' : '';
+  const abs = Math.abs(n);
+  if (abs >= 100_000) return `${sign}${(abs / 1000).toFixed(0)}k`;
+  if (abs >= 1_000) return `${sign}${(abs / 1000).toFixed(1)}k`;
+  return `${sign}${Math.round(abs)}`;
+}
+
+function WealthMonthGrid({
+  year,
+  byMonth,
+  loading,
+  tone,
+  emptyLabel,
+  formatCurrency,
+  onOpenYear,
+}: {
+  year: number;
+  byMonth: MonthlyWealthTotal[];
+  loading: boolean;
+  tone: 'green' | 'blue';
+  emptyLabel: string;
+  formatCurrency: (n: number) => string;
+  onOpenYear: () => void;
+}) {
+  const chip =
+    tone === 'green'
+      ? 'bg-green-50/80 ring-green-100 dark:bg-green-950/30 dark:ring-green-900/40'
+      : 'bg-blue-50/80 ring-blue-100 dark:bg-blue-950/30 dark:ring-blue-900/40';
+  const valueTone =
+    tone === 'green' ? 'text-green-700 dark:text-green-400' : 'text-blue-700 dark:text-blue-400';
+  const negTone = 'text-red-600 dark:text-red-400';
+
+  return (
+    <div className="mt-3 flex min-h-0 flex-1 flex-col">
+      <div className="mb-1.5 flex shrink-0 items-center justify-between gap-2">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-surface-400">{year} by month</p>
+        <button
+          type="button"
+          onClick={onOpenYear}
+          className={`text-[11px] font-medium transition ${
+            tone === 'green'
+              ? 'text-green-700 hover:text-green-800 dark:text-green-400'
+              : 'text-blue-700 hover:text-blue-800 dark:text-blue-400'
+          }`}
+        >
+          Full year
+        </button>
+      </div>
+      {loading ? (
+        <p className="text-xs text-surface-400">Loading months…</p>
+      ) : byMonth.length === 0 ? (
+        <p className="text-xs text-surface-400">{emptyLabel}</p>
+      ) : (
+        <div className="grid grid-cols-3 content-start gap-1.5 sm:grid-cols-4">
+          {byMonth.map((m) => (
+            <div
+              key={m.month}
+              className={`rounded-lg px-2 py-1.5 ring-1 ring-inset ${chip}`}
+              title={`${m.label}: ${formatCurrency(m.total)}`}
+            >
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-surface-500 dark:text-surface-400">
+                {format(new Date(year, m.month - 1, 1), 'MMM')}
+              </p>
+              <p className={`mt-0.5 text-xs font-bold tabular-nums ${m.total < 0 ? negTone : valueTone}`}>
+                {formatCompactAmount(m.total)}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 const WEALTH_META: Record<WealthKind, { title: string; subtitle: string; empty: string; color: string }> = {
@@ -127,8 +204,10 @@ export function DashboardSummary({
   formatCurrency,
 }: DashboardSummaryProps) {
   const [yearModal, setYearModal] = useState<WealthKind | null>(null);
-  const { currency } = useCurrency();
+  const { currency, convertToDisplay } = useCurrency();
   const netAmount = net;
+  const savingsYear = useYearWealth(year, 'savings', true, convertToDisplay);
+  const investmentsYear = useYearWealth(year, 'investments', true, convertToDisplay);
 
   const cardClass =
     'min-w-0 rounded-2xl border border-surface-200 bg-white p-4 shadow-sm dark:border-surface-800 dark:bg-surface-900 sm:p-5';
@@ -185,49 +264,138 @@ export function DashboardSummary({
           </div>
         </div>
 
-        {/* Savings & investments — own row so cards are not squeezed */}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className={cardClass}>
-            <div className="flex items-start gap-3">
-              <div className="shrink-0 rounded-xl bg-green-500/10 p-2.5 dark:bg-green-500/20 sm:p-3">
-                <PiggyBank className="h-5 w-5 text-green-600 dark:text-green-400 sm:h-6 sm:w-6" />
+        {/* Equal-height wealth cards: grid stretch + flex column, footer tables pinned */}
+        <div className="grid items-stretch gap-4 sm:grid-cols-2">
+          <div className={`${cardClass} flex h-full flex-col`}>
+            <div className="flex shrink-0 items-start justify-between gap-3">
+              <div className="flex min-w-0 items-start gap-3">
+                <div className="shrink-0 rounded-xl bg-green-500/10 p-2.5 dark:bg-green-500/20 sm:p-3">
+                  <PiggyBank className="h-5 w-5 text-green-600 dark:text-green-400 sm:h-6 sm:w-6" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-surface-500 dark:text-surface-400">Savings</p>
+                  <p className={`${amountClass} text-green-600 dark:text-green-400`}>{formatCurrency(savings)}</p>
+                  <p className="mt-0.5 text-[11px] text-surface-400">This month&apos;s net flow</p>
+                </div>
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-surface-500 dark:text-surface-400">Savings</p>
-                <p className={`${amountClass} text-green-600 dark:text-green-400`}>{formatCurrency(savings)}</p>
-                {!savingsPoolLoading && savingsPool != null && (
-                  <p className="mt-0.5 text-xs text-surface-500 dark:text-surface-400">
-                    Pool balance: {formatCurrency(savingsPool)}
-                  </p>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setYearModal('savings')}
-                  className="mt-1 flex items-center gap-0.5 text-xs font-medium text-green-700 transition hover:text-green-800 dark:text-green-400 dark:hover:text-green-300"
-                >
-                  View {year} total
-                  <ChevronDown className="h-3.5 w-3.5 shrink-0" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setYearModal('savings')}
+                className="shrink-0 flex items-center gap-0.5 text-xs font-medium text-green-700 transition hover:text-green-800 dark:text-green-400 dark:hover:text-green-300"
+              >
+                {year}
+                <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+              </button>
+            </div>
+            <WealthMonthGrid
+              year={year}
+              byMonth={savingsYear.byMonth}
+              loading={savingsYear.loading}
+              tone="green"
+              emptyLabel="No savings months yet"
+              formatCurrency={formatCurrency}
+              onOpenYear={() => setYearModal('savings')}
+            />
+            <div className="mt-3 shrink-0 overflow-hidden rounded-xl border border-green-100 bg-green-50/40 dark:border-green-900/40 dark:bg-green-950/20">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-green-100 text-left text-[11px] uppercase tracking-wide text-surface-500 dark:border-green-900/40 dark:text-surface-400">
+                    <th className="px-3 py-2 font-semibold">Metric</th>
+                    <th className="px-3 py-2 text-right font-semibold">Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="border-b border-green-100/80 dark:border-green-900/30">
+                    <td className="px-3 py-2.5 text-surface-600 dark:text-surface-300">Pool balance</td>
+                    <td className="px-3 py-2.5 text-right font-display text-base font-bold tabular-nums text-surface-900 dark:text-white">
+                      {savingsPoolLoading
+                        ? '…'
+                        : savingsPool != null
+                          ? formatCurrency(savingsPool)
+                          : '—'}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="px-3 py-2.5 text-surface-600 dark:text-surface-300">Month flow</td>
+                    <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-green-700 dark:text-green-400">
+                      {formatCurrency(savings)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
-          <div className={cardClass}>
-            <div className="flex items-start gap-3">
-              <div className="shrink-0 rounded-xl bg-blue-500/10 p-2.5 dark:bg-blue-500/20 sm:p-3">
-                <TrendingUp className="h-5 w-5 text-blue-600 dark:text-blue-400 sm:h-6 sm:w-6" />
+
+          <div className={`${cardClass} flex h-full flex-col`}>
+            <div className="flex shrink-0 items-start justify-between gap-3">
+              <div className="flex min-w-0 items-start gap-3">
+                <div className="shrink-0 rounded-xl bg-blue-500/10 p-2.5 dark:bg-blue-500/20 sm:p-3">
+                  <TrendingUp className="h-5 w-5 text-blue-600 dark:text-blue-400 sm:h-6 sm:w-6" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-surface-500 dark:text-surface-400">Investments</p>
+                  <p className={`${amountClass} text-blue-600 dark:text-blue-400`}>{formatCurrency(investments)}</p>
+                  <p className="mt-0.5 text-[11px] text-surface-400">Logged this month</p>
+                </div>
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-surface-500 dark:text-surface-400">Investments</p>
-                <p className={`${amountClass} text-blue-600 dark:text-blue-400`}>{formatCurrency(investments)}</p>
-                <button
-                  type="button"
-                  onClick={() => setYearModal('investments')}
-                  className="mt-1 flex items-center gap-0.5 text-xs font-medium text-blue-700 transition hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
-                >
-                  View {year} total
-                  <ChevronDown className="h-3.5 w-3.5 shrink-0" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setYearModal('investments')}
+                className="shrink-0 flex items-center gap-0.5 text-xs font-medium text-blue-700 transition hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+              >
+                {year}
+                <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+              </button>
+            </div>
+            <WealthMonthGrid
+              year={year}
+              byMonth={investmentsYear.byMonth}
+              loading={investmentsYear.loading}
+              tone="blue"
+              emptyLabel="No investment months yet"
+              formatCurrency={formatCurrency}
+              onOpenYear={() => setYearModal('investments')}
+            />
+            <div className="mt-3 shrink-0 overflow-hidden rounded-xl border border-blue-100 bg-blue-50/40 dark:border-blue-900/40 dark:bg-blue-950/20">
+              <table className="w-full table-fixed text-sm">
+                <thead>
+                  <tr className="border-b border-blue-100 text-left text-[11px] uppercase tracking-wide text-surface-500 dark:border-blue-900/40 dark:text-surface-400">
+                    <th className="w-[30%] px-3 py-2 font-semibold">Symbol</th>
+                    <th className="w-[45%] px-3 py-2 font-semibold">Name</th>
+                    <th className="w-[25%] px-3 py-2 text-right font-semibold">Shares</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {INVESTMENT_HOLDINGS.map((h, i) => (
+                    <tr
+                      key={h.symbol}
+                      className={
+                        i < INVESTMENT_HOLDINGS.length - 1
+                          ? 'border-b border-blue-100/80 dark:border-blue-900/30'
+                          : undefined
+                      }
+                    >
+                      <td className="truncate px-3 py-2.5 font-semibold text-surface-900 dark:text-white">{h.symbol}</td>
+                      <td className="truncate px-3 py-2.5 text-surface-500 dark:text-surface-400" title={h.name}>
+                        {h.name ?? '—'}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-blue-700 dark:text-blue-300">
+                        {h.shares.toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t border-blue-100 bg-blue-50/80 dark:border-blue-900/40 dark:bg-blue-950/40">
+                    <td colSpan={2} className="px-3 py-2 text-xs font-medium text-surface-500 dark:text-surface-400">
+                      Total holdings
+                    </td>
+                    <td className="px-3 py-2 text-right text-sm font-bold tabular-nums text-blue-800 dark:text-blue-200">
+                      {INVESTMENT_HOLDINGS.reduce((s, h) => s + h.shares, 0).toLocaleString()} sh
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
             </div>
           </div>
         </div>
