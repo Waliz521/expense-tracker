@@ -17,6 +17,7 @@ interface IncomeListProps {
   sortBy: IncomeSortBy;
   sortOrder: 'asc' | 'desc';
   onSortChange: (column: IncomeSortBy) => void;
+  emptyMessage?: string;
 }
 
 export function IncomeList({
@@ -27,6 +28,7 @@ export function IncomeList({
   sortBy,
   sortOrder,
   onSortChange,
+  emptyMessage = 'No income entries this month. Add one above.',
 }: IncomeListProps) {
   const [editing, setEditing] = useState<IncomeEntry | null>(null);
   const [pendingDelete, setPendingDelete] = useState<IncomeEntry | null>(null);
@@ -46,7 +48,7 @@ export function IncomeList({
   if (income.length === 0) {
     return (
       <div className="rounded-2xl border border-surface-200 bg-white p-8 text-center dark:border-surface-800 dark:bg-surface-900">
-        <p className="text-surface-500 dark:text-surface-400">No income entries this month. Add one above.</p>
+        <p className="text-surface-500 dark:text-surface-400">{emptyMessage}</p>
       </div>
     );
   }

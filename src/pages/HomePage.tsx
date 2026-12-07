@@ -11,6 +11,7 @@ import { AddExpense } from '../components/AddExpense';
 import { AddIncome } from '../components/AddIncome';
 import { ExpenseList } from '../components/ExpenseList';
 import { IncomeList, type IncomeSortBy } from '../components/IncomeList';
+import { IncomeFilters, type IncomeFilterState } from '../components/IncomeFilters';
 import { DashboardSummary, CategoryBreakdownTable } from '../components/DashboardSummary';
 import { DashboardCharts } from '../components/DashboardCharts';
 import { AuthScreen } from '../components/AuthScreen';
@@ -65,6 +66,11 @@ export default function HomePage() {
 
   const [incomeSortBy, setIncomeSortBy] = useState<IncomeSortBy>('date');
   const [incomeSortOrder, setIncomeSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [incomeFilters, setIncomeFilters] = useState<IncomeFilterState>({
+    kind: 'all',
+    source: 'all',
+    searchQuery: '',
+  });
 
   const carriedOverAmount = useMemo(
     () => income.filter((i) => isCarriedOverIncome(i.source)).reduce((s, i) => s + i.amount, 0),
@@ -202,8 +208,41 @@ export default function HomePage() {
     );
   }, [filteredExpenses, convertToDisplay]);
 
-  const sortedIncome = useMemo(() => {
-    const list = [...income];
+  const earnedIncomeSources = useMemo(() => {
+    const sources = new Set<string>();
+    for (const entry of income) {
+      if (!isCarriedOverIncome(entry.source)) sources.add(entry.source);
+    }
+    return Array.from(sources).sort((a, b) => a.localeCompare(b));
+  }, [income]);
+
+  useEffect(() => {
+    if (incomeFilters.source !== 'all' && !earnedIncomeSources.includes(incomeFilters.source)) {
+      setIncomeFilters((current) => ({ ...current, source: 'all' }));
+    }
+  }, [earnedIncomeSources, incomeFilters.source]);
+
+  const filteredIncome = useMemo(() => {
+    let list = [...income];
+
+    if (incomeFilters.kind === 'earned') {
+      list = list.filter((entry) => !isCarriedOverIncome(entry.source));
+    } else if (incomeFilters.kind === 'carryover') {
+      list = list.filter((entry) => isCarriedOverIncome(entry.source));
+    }
+
+    if (incomeFilters.kind !== 'carryover' && incomeFilters.source !== 'all') {
+      list = list.filter((entry) => entry.source === incomeFilters.source);
+    }
+
+    const query = incomeFilters.searchQuery.trim().toLowerCase();
+    if (query) {
+      list = list.filter(
+        (entry) =>
+          entry.source.toLowerCase().includes(query) || (entry.note || '').toLowerCase().includes(query)
+      );
+    }
+
     list.sort((a, b) => {
       let comparison = 0;
       switch (incomeSortBy) {
@@ -223,7 +262,12 @@ export default function HomePage() {
       return incomeSortOrder === 'asc' ? comparison : -comparison;
     });
     return list;
-  }, [income, incomeSortBy, incomeSortOrder]);
+  }, [income, incomeFilters, incomeSortBy, incomeSortOrder]);
+
+  const filteredIncomeTotal = useMemo(
+    () => filteredIncome.reduce((sum, entry) => sum + convertToDisplay(entry.amount, getEntryCurrency(entry)), 0),
+    [filteredIncome, convertToDisplay]
+  );
 
   const defaultDate = format(new Date(), 'yyyy-MM-dd');
   const firstDayOfMonth = `${year}-${String(month).padStart(2, '0')}-01`;
@@ -519,19 +563,33 @@ export default function HomePage() {
           {/* Income List */}
           <div className="mb-8">
             <h3 className="mb-4 font-display text-base font-semibold text-surface-700 dark:text-surface-300">Income</h3>
+            <IncomeFilters
+              filters={incomeFilters}
+              onFiltersChange={setIncomeFilters}
+              sources={earnedIncomeSources}
+              matchCount={filteredIncome.length}
+              totalCount={income.length}
+              totalAmount={filteredIncomeTotal}
+              formatCurrency={formatCurrency}
+            />
             {incomeLoading ? (
               <div className="rounded-2xl border border-surface-200 bg-white p-8 text-center text-surface-500 dark:border-surface-800 dark:bg-surface-900">
                 Loading…
               </div>
             ) : (
               <IncomeList
-                income={sortedIncome}
+                income={filteredIncome}
                 onEdit={updateIncome}
                 onDelete={deleteIncome}
                 formatEntry={formatEntry}
                 sortBy={incomeSortBy}
                 sortOrder={incomeSortOrder}
                 onSortChange={handleIncomeSort}
+                emptyMessage={
+                  income.length > 0
+                    ? 'No income matches these filters.'
+                    : 'No income entries this month. Add one above.'
+                }
               />
             )}
           </div>
