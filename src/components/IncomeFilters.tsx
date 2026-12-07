@@ -1,4 +1,5 @@
-import { Search, X, Wallet, ArrowDownLeft } from 'lucide-react';
+import { Search, X, Wallet, ArrowDownLeft, Calendar } from 'lucide-react';
+import { format, parseISO } from 'date-fns';
 import { CustomDropdown, type DropdownOption } from './CustomDropdown';
 
 export type IncomeKindFilter = 'all' | 'earned' | 'carryover';
@@ -7,12 +8,15 @@ export interface IncomeFilterState {
   kind: IncomeKindFilter;
   source: string;
   searchQuery: string;
+  /** `current` follows the dashboard month. `all` is every month. Otherwise `YYYY-MM`. */
+  month: 'current' | 'all' | string;
 }
 
 interface IncomeFiltersProps {
   filters: IncomeFilterState;
   onFiltersChange: (filters: IncomeFilterState) => void;
   sources: string[];
+  months: string[];
   matchCount: number;
   totalCount: number;
   totalAmount: number;
@@ -29,13 +33,28 @@ export function IncomeFilters({
   filters,
   onFiltersChange,
   sources,
+  months,
   matchCount,
   totalCount,
   totalAmount,
   formatCurrency,
 }: IncomeFiltersProps) {
   const sourceLocked = filters.kind === 'carryover';
-  const isActive = filters.kind !== 'all' || filters.source !== 'all' || filters.searchQuery.trim() !== '';
+  const isActive =
+    filters.kind !== 'all' ||
+    filters.source !== 'all' ||
+    filters.searchQuery.trim() !== '' ||
+    filters.month !== 'current';
+
+  const monthOptions: DropdownOption<string>[] = [
+    { value: 'current', label: 'This month', icon: <Calendar className="h-4 w-4" /> },
+    { value: 'all', label: 'All months', icon: <Calendar className="h-4 w-4" /> },
+    ...months.map((monthKey) => ({
+      value: monthKey,
+      label: format(parseISO(`${monthKey}-01`), 'MMMM yyyy'),
+      icon: <Calendar className="h-4 w-4" />,
+    })),
+  ];
 
   const sourceOptions: DropdownOption<string>[] = [
     { value: 'all', label: 'All sources', icon: <Wallet className="h-4 w-4" /> },
@@ -47,7 +66,7 @@ export function IncomeFilters({
   ];
 
   const reset = () => {
-    onFiltersChange({ kind: 'all', source: 'all', searchQuery: '' });
+    onFiltersChange({ kind: 'all', source: 'all', searchQuery: '', month: 'current' });
   };
 
   return (
@@ -98,6 +117,14 @@ export function IncomeFilters({
             <X className="h-4 w-4" />
           </button>
         )}
+
+        <div className="min-w-0 flex-1 basis-[calc(50%-0.25rem)] sm:basis-auto sm:w-[12.5rem] sm:flex-none">
+          <CustomDropdown
+            options={monthOptions}
+            value={filters.month}
+            onChange={(month) => onFiltersChange({ ...filters, month })}
+          />
+        </div>
 
         {sourceLocked ? null : (
           <div className="min-w-0 flex-1 basis-[calc(50%-0.25rem)] sm:basis-auto sm:w-[12.5rem] sm:flex-none">

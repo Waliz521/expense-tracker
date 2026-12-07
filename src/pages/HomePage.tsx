@@ -24,7 +24,8 @@ import { computeMonthNet } from '../lib/savings';
 import { useSavingsPool } from '../hooks/useYearSavings';
 import { getCarriedOverSourceLabel, isCarriedOverIncome } from '../lib/carryOver';
 import { ALL_TIME_FILTER, isDateScopeDay, isRangeScopeFilter } from '../lib/dateFilters';
-import { getExpensesByDateRange } from '../lib/db';
+import { getExpensesByDateRange, getIncomeByDateRange } from '../lib/db';
+import type { IncomeEntry } from '../lib/db';
 import { getEntryCurrency } from '../lib/currency';
 import { useCurrency } from '../context/CurrencyContext';
 import { FileText, RefreshCw, CheckCircle2, Info } from 'lucide-react';
@@ -70,7 +71,10 @@ export default function HomePage() {
     kind: 'all',
     source: 'all',
     searchQuery: '',
+    month: 'current',
   });
+  const [allIncome, setAllIncome] = useState<IncomeEntry[]>([]);
+  const [allIncomeLoading, setAllIncomeLoading] = useState(true);
 
   const carriedOverAmount = useMemo(
     () => income.filter((i) => isCarriedOverIncome(i.source)).reduce((s, i) => s + i.amount, 0),
@@ -208,13 +212,40 @@ export default function HomePage() {
     );
   }, [filteredExpenses, convertToDisplay]);
 
+  useEffect(() => {
+    let cancelled = false;
+    setAllIncomeLoading(true);
+    getIncomeByDateRange('2000-01-01', '2100-12-31')
+      .then((list) => {
+        if (!cancelled) setAllIncome(list);
+      })
+      .finally(() => {
+        if (!cancelled) setAllIncomeLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [income]);
+
+  const incomeMonths = useMemo(() => {
+    const monthSet = new Set<string>();
+    for (const entry of allIncome) monthSet.add(entry.date.slice(0, 7));
+    return Array.from(monthSet).sort((a, b) => b.localeCompare(a));
+  }, [allIncome]);
+
+  const incomeInScope = useMemo(() => {
+    if (incomeFilters.month === 'current') return income;
+    if (incomeFilters.month === 'all') return allIncome;
+    return allIncome.filter((entry) => entry.date.slice(0, 7) === incomeFilters.month);
+  }, [income, allIncome, incomeFilters.month]);
+
   const earnedIncomeSources = useMemo(() => {
     const sources = new Set<string>();
-    for (const entry of income) {
+    for (const entry of incomeInScope) {
       if (!isCarriedOverIncome(entry.source)) sources.add(entry.source);
     }
     return Array.from(sources).sort((a, b) => a.localeCompare(b));
-  }, [income]);
+  }, [incomeInScope]);
 
   useEffect(() => {
     if (incomeFilters.source !== 'all' && !earnedIncomeSources.includes(incomeFilters.source)) {
@@ -223,7 +254,7 @@ export default function HomePage() {
   }, [earnedIncomeSources, incomeFilters.source]);
 
   const filteredIncome = useMemo(() => {
-    let list = [...income];
+    let list = [...incomeInScope];
 
     if (incomeFilters.kind === 'earned') {
       list = list.filter((entry) => !isCarriedOverIncome(entry.source));
@@ -262,7 +293,7 @@ export default function HomePage() {
       return incomeSortOrder === 'asc' ? comparison : -comparison;
     });
     return list;
-  }, [income, incomeFilters, incomeSortBy, incomeSortOrder]);
+  }, [incomeInScope, incomeFilters, incomeSortBy, incomeSortOrder]);
 
   const filteredIncomeTotal = useMemo(
     () => filteredIncome.reduce((sum, entry) => sum + convertToDisplay(entry.amount, getEntryCurrency(entry)), 0),
@@ -282,7 +313,12 @@ export default function HomePage() {
   );
 
   const handleAddIncome = useCallback(
-    (entry: Parameters<typeof addIncome>[0]) => addIncome({ ...entry, currency }),
+    async (entry: Parameters<typeof addIncome>[0]) => {
+      const created = await addIncome({ ...entry, currency });
+      const list = await getIncomeByDateRange('2000-01-01', '2100-12-31');
+      setAllIncome(list);
+      return created;
+    },
     [addIncome, currency]
   );
 
@@ -567,12 +603,13 @@ export default function HomePage() {
               filters={incomeFilters}
               onFiltersChange={setIncomeFilters}
               sources={earnedIncomeSources}
+              months={incomeMonths}
               matchCount={filteredIncome.length}
-              totalCount={income.length}
+              totalCount={incomeInScope.length}
               totalAmount={filteredIncomeTotal}
               formatCurrency={formatCurrency}
             />
-            {incomeLoading ? (
+            {(incomeFilters.month === 'current' ? incomeLoading : allIncomeLoading) ? (
               <div className="rounded-2xl border border-surface-200 bg-white p-8 text-center text-surface-500 dark:border-surface-800 dark:bg-surface-900">
                 Loading…
               </div>
@@ -586,7 +623,7 @@ export default function HomePage() {
                 sortOrder={incomeSortOrder}
                 onSortChange={handleIncomeSort}
                 emptyMessage={
-                  income.length > 0
+                  incomeInScope.length > 0 || incomeFilters.month !== 'current' || incomeFilters.kind !== 'all' || incomeFilters.source !== 'all' || incomeFilters.searchQuery.trim() !== ''
                     ? 'No income matches these filters.'
                     : 'No income entries this month. Add one above.'
                 }
